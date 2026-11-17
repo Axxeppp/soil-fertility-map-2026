@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Soil Fertility Spatial & Executive Dashboard — 2026</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { display: flex; flex-direction: column; height: 100vh; background-color: #f1f5f9; color: #1e293b; overflow: hidden; }
+        
+        /* Header & Controls */
+        header {
+            background-color: #006241;
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+            z-index: 1000;
+            flex-shrink: 0;
+        }
+        .brand h1 { font-size: 1.12rem; font-weight: 700; letter-spacing: 0.3px; }
+        .brand p { font-size: 0.76rem; opacity: 0.88; margin-top: 2px; }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .control-group label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            opacity: 0.9;
+            font-weight: 600;
+        }
+        select, .btn-upload {
+            background: white;
+            color: #1e293b;
+            border: none;
+            border-radius: 5px;
+            padding: 5px 10px;
+            font-size: 0.83rem;
+            cursor: pointer;
+            outline: none;
+            font-weight: 500;
+        }
+        select { min-width: 150px; }
+        .btn-upload {
+            background: #e6f4ea;
+            color: #006241;
+            font-weight: 600;
+            display: inline-block;
+            text-align: center;
+        }
+        .btn-upload:hover { background: #d1fae5; }
+        input[type="file"] { display: none; }
+
+        /* Sub-navigation Tabs + Stats Bar */
+        .sub-bar {
+            background: white;
+            padding: 7px 20px;
+            border-bottom: 1px solid #cbd5e1;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .tab-buttons {
+            display: flex;
+            gap: 6px;
+        }
+        .tab-btn {
+            padding: 6px 14px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #475569;
+            border-radius: 6px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .tab-btn:hover { background: #e2e8f0; }
+        .tab-btn.active {
+            background: #006241;
+            color: white;
+            border-color: #006241;
+        }
+        .btn-reset {
+            padding: 5px 10px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            color: #dc2626;
+            border-radius: 5px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-reset:hover { background: #fef2f2; }
+
+        .legend { display: flex; align-items: center; gap: 12px; font-size: 0.81rem; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 4px; font-weight: 500; }
+        .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,0.25); }
+
+        /* Views Container */
+        .view-section { flex: 1; width: 100%; overflow: hidden; display: none; }
+        .view-section.active { display: flex; flex-direction: column; }
+
+        /* Map View */
+        #map { flex: 1; width: 100%; z-index: 1; }
+
+        /* Dashboard View */
+        #dashboardView {
+            overflow-y: auto;
+            padding: 18px 22px 40px 22px;
+            gap: 18px;
+        }
+
+        /* KPI Cards */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 14px;
+        }
+        .kpi-card {
+            background: white;
+            border-radius: 8px;
+            padding: 14px 16px;
+            border-left: 4px solid #006241;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .kpi-title { font-size: 0.72rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.4px; }
+        .kpi-value { font-size: 1.55rem; font-weight: 800; color: #0f172a; margin: 4px 0 2px 0; }
+        .kpi-sub { font-size: 0.75rem; color: #64748b; }
+
+        /* Charts Grid */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #f1f5f9;
+            padding-bottom: 8px;
+        }
+        .card-title { font-size: 0.92rem; font-weight: 700; color: #006241; }
+        .card-sub { font-size: 0.74rem; color: #64748b; }
+        .chart-box { position: relative; height: 245px; width: 100%; }
+
+        /* Tables Grid */
+        .tables-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(430px, 1fr));
+            gap: 16px;
+        }
+        .dash-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
+        .dash-table th {
+            background-color: #006241;
+            color: white;
+            padding: 8px 10px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 0.77rem;
+        }
+        .dash-table td {
+            padding: 7px 10px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .dash-table tbody tr:hover { background-color: #f0fdf4; cursor: pointer; }
+        .dash-table tr.total-row {
+            background-color: #f1f5f9;
+            font-weight: 700;
+            border-top: 2px solid #94a3b8;
+            cursor: default;
+        }
+        .num { text-align: right !important; font-variant-numeric: tabular-nums; }
+        .badge-prov {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+        .prov-aceh { background: #dcfce7; color: #166534; }
+        .prov-sumut { background: #dbeafe; color: #1e40af; }
+        .prov-other { background: #f1f5f9; color: #475569; }
+
+        /* Popup Styling */
+        .popup-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.78rem; }
+        .popup-table th, .popup-table td { padding: 4px 6px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        .popup-table th { background-color: #f8fafc; font-weight: 600; color: #475569; }
+        .status-pill {
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: white;
+            font-weight: 600;
+            font-size: 0.7rem;
+            display: inline-block;
+        }
+        .bg-rendah { background-color: #dc2626; }
+        .bg-cukup { background-color: #16a34a; }
+        .bg-tinggi { background-color: #2563eb; }
+        .bg-unknown { background-color: #64748b; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <h1>Soil Fertility Spatial & Executive Dashboard — 2026</h1>
+        <p id="dataSourceSubtitle">Pre-loaded: Soil_Analysis_Summary_2026 (352 Farmer Samples • 350 Georeferenced)</p>
+    </div>
+    <div class="controls">
+        <div class="control-group">
+            <label for="paramSelect">1. Soil Parameter</label>
+            <select id="paramSelect">
+                <option value="pH">pH (Acidity)</option>
+                <option value="N">Total Nitrogen (N)</option>
+                <option value="P">Fosfor (P)</option>
+                <option value="K">Kalium / Potassium (K)</option>
+                <option value="C_Org">C-Organik</option>
+                <option value="OM">Bahan Organik (OM)</option>
+                <option value="KTK">KTK / ECEC</option>
+                <option value="Ca">Calcium (Ca)</option>
+                <option value="Mg">Magnesium (Mg)</option>
+                <option value="B">Boron (B)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label for="supplierFilter">2. Filter Supplier</label>
+            <select id="supplierFilter"><option value="ALL">All Suppliers</option></select>
+        </div>
+        <div class="control-group">
+            <label for="regionFilter">3. Filter District / Region</label>
+            <select id="regionFilter"><option value="ALL">All Regions</option></select>
+        </div>
+        <div class="control-group">
+            <label>Update Data</label>
+            <label for="excelFile" class="btn-upload">Load Excel/ODS</label>
+            <input type="file" id="excelFile" accept=".xlsx, .xls, .ods, .csv" />
+        </div>
+    </div>
+</header>
+
+<div class="sub-bar">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="tab-buttons">
+            <button class="tab-btn active" id="btnTabMap" onclick="switchTab('map')">🗺️ Spatial Map View</button>
+            <button class="tab-btn" id="btnTabDash" onclick="switchTab('dash')">📊 Summary Dashboard & Pie Charts</button>
+        </div>
+        <button class="btn-reset" id="btnResetFilters" onclick="resetFilters()" style="display:none;">✕ Reset Filters</button>
+    </div>
+
+    <div class="legend">
+        <span style="font-weight:700; color:#006241;">Filtered: <span id="filteredTotalCount">352</span> samples (<span id="plottedCount">350</span> mapped)</span>
+        <span style="color:#cbd5e1;">|</span>
+        <span class="legend-item"><span class="dot" style="background:#dc2626;"></span> Rendah (<span id="countRendah">0</span>)</span>
+        <span class="legend-item"><span class="dot" style="background:#16a34a;"></span> Cukup (<span id="countCukup">0</span>)</span>
+        <span class="legend-item"><span class="dot" style="background:#2563eb;"></span> Tinggi (<span id="countTinggi">0</span>)</span>
+        <span class="legend-item"><span class="dot" style="background:#64748b;"></span> N/A (<span id="countNA">0</span>)</span>
+    </div>
+</div>
+
+<!-- TAB 1: SPATIAL MAP VIEW -->
+<div id="mapView" class="view-section active">
+    <div id="map"></div>
+</div>
+
+<!-- TAB 2: EXECUTIVE SUMMARY DASHBOARD & CHARTS -->
+<div id="dashboardView" class="view-section">
+    <!-- KPI Row -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-title">Farmer Field Samples</div>
+            <div class="kpi-value" id="kpiSamples">352</div>
+            <div class="kpi-sub" id="kpiSamplesSub">100% of filtered selection</div>
+        </div>
+        <div class="kpi-card" style="border-left-color:#2563eb;">
+            <div class="kpi-title">Total Land Area (Ha)</div>
+            <div class="kpi-value" id="kpiLand">350.4</div>
+            <div class="kpi-sub">Cumulative farm hectares</div>
+        </div>
+        <div class="kpi-card" style="border-left-color:#d97706;">
+            <div class="kpi-title">Active Suppliers</div>
+            <div class="kpi-value" id="kpiSuppliers">6</div>
+            <div class="kpi-sub">In current filter scope</div>
+        </div>
+        <div class="kpi-card" style="border-left-color:#7c3aed;">
+            <div class="kpi-title">Districts Covered</div>
+            <div class="kpi-value" id="kpiDistricts">13</div>
+            <div class="kpi-sub">Aceh & Sumatera Utara</div>
+        </div>
+        <div class="kpi-card" style="border-left-color:#16a34a;">
+            <div class="kpi-title" id="kpiParamTitle">Avg pH (air)</div>
+            <div class="kpi-value" id="kpiParamAvg">5.67</div>
+            <div class="kpi-sub" id="kpiParamOptimal">99.4% Optimal (Cukup)</div>
+        </div>
+    </div>
+
+    <!-- Pie Charts Row -->
+    <div class="charts-grid">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Share by Supplier</div>
+                    <div class="card-sub">Click slice to filter dashboard & map</div>
+                </div>
+            </div>
+            <div class="chart-box"><canvas id="chartSupplier"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Share by District / Region</div>
+                    <div class="card-sub">Click slice to filter by district</div>
+                </div>
+            </div>
+            <div class="chart-box"><canvas id="chartRegion"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title" id="chartStatusTitle">Fertility Status Breakdown (pH)</div>
+                    <div class="card-sub">Rendah vs Cukup vs Tinggi</div>
+                </div>
+            </div>
+            <div class="chart-box"><canvas id="chartStatus"></canvas></div>
+        </div>
+    </div>
+
+    <!-- Summary Tables Row (Matching Excel Dashboard Layout) -->
+    <div class="tables-grid">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Summary by Supplier</div>
+                    <div class="card-sub">Click any supplier row to filter</div>
+                </div>
+            </div>
+            <table class="dash-table" id="tableSupplier">
+                <thead>
+                    <tr>
+                        <th>Supplier</th>
+                        <th class="num">Farmer Samples</th>
+                        <th class="num">Total Land (Ha)</th>
+                        <th class="num">Share (%)</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Summary by District / Regency</div>
+                    <div class="card-sub">Click any district row to filter</div>
+                </div>
+            </div>
+            <table class="dash-table" id="tableRegion">
+                <thead>
+                    <tr>
+                        <th>District / Regency</th>
+                        <th>Province</th>
+                        <th class="num">Farmer Samples</th>
+                        <th class="num">Total Land (Ha)</th>
+                        <th class="num">Share (%)</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Monthly Breakdown Table -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">Monthly Sampling Distribution (2026)</div>
+                <div class="card-sub">Chronological breakdown across active filter</div>
+            </div>
+        </div>
+        <table class="dash-table" id="tableMonth">
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th class="num">Farmer Samples</th>
+                    <th class="num">Total Land (Ha)</th>
+                    <th class="num">Share (%)</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Leaflet, SheetJS & Chart.js CDN -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<script>
+    const EMBEDDED_DATA = [{"no": 1, "sup": "GAYO ANTARA", "farmer": "Kalang Gayo Antara", "cpid": "F1754124", "reg": "Aceh Tengah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.592673, "lon": 96.93147, "tex": "Lempung", "pH": 5.4, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 11.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 49.0, "C_s": "Cukup", "OM": 8.5, "OM_s": "Tinggi", "ECEC": 4.7, "Ca": 2.3, "Mg": 0.7, "B": 0.4}, {"no": 2, "sup": "GAYO ANTARA", "farmer": "Toweren 1", "cpid": "F407776", "reg": "Aceh Tengah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.597165, "lon": 96.88479, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 9.6, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 55.1, "C_s": "Tinggi", "OM": 9.5, "OM_s": "Tinggi", "ECEC": 7.9, "Ca": 3.7, "Mg": 1.0, "B": 0.5}, {"no": 3, "sup": "GAYO ANTARA", "farmer": "Toweren 2", "cpid": "F1220079", "reg": "Aceh Tengah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.595253, "lon": 96.885744, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 44.3, "C_s": "Cukup", "OM": 7.6, "OM_s": "Tinggi", "ECEC": 4.8, "Ca": 2.4, "Mg": 0.7, "B": 0.3}, {"no": 4, "sup": "GAYO ANTARA", "farmer": "Kebun Baru", "cpid": "F404844", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.728074, "lon": 96.78737, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 13.6, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 38.0, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 4.0, "Ca": 2.3, "Mg": 0.8, "B": 0.4}, {"no": 5, "sup": "GAYO ANTARA", "farmer": "Kinine 1", "cpid": "F1950482", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.742399, "lon": 96.790452, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 12.3, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 68.5, "C_s": "Tinggi", "OM": 11.8, "OM_s": "Tinggi", "ECEC": 8.2, "Ca": 4.4, "Mg": 1.0, "B": 0.5}, {"no": 6, "sup": "GAYO ANTARA", "farmer": "Kute Kering", "cpid": "F1752539", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.70507, "lon": 96.851272, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 11.0, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 68.4, "C_s": "Tinggi", "OM": 11.8, "OM_s": "Tinggi", "ECEC": 7.7, "Ca": 4.3, "Mg": 0.9, "B": 0.5}, {"no": 7, "sup": "GAYO ANTARA", "farmer": "Pante Karya", "cpid": "F1216950", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.808009, "lon": 96.748111, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.6, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 44.4, "C_s": "Cukup", "OM": 7.7, "OM_s": "Tinggi", "ECEC": 5.9, "Ca": 3.0, "Mg": 0.8, "B": 0.6}, {"no": 8, "sup": "GAYO ANTARA", "farmer": "Pante Karya", "cpid": "F1216950", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.808009, "lon": 96.748111, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 11.4, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 60.3, "C_s": "Tinggi", "OM": 10.4, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.4, "Mg": 0.7, "B": 0.5}, {"no": 9, "sup": "GAYO ANTARA", "farmer": "Pante Raya", "cpid": "F1754122", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.808009, "lon": 96.748111, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 6.2, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 61.2, "C_s": "Tinggi", "OM": 10.6, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 3.3, "Mg": 0.6, "B": 0.5}, {"no": 10, "sup": "GAYO ANTARA", "farmer": "Suka Jadi", "cpid": "F1873555", "reg": "Bener Meriah", "date": "2026-08-20", "month": "August", "ha": 1.0, "lat": 4.695981, "lon": 96.798636, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 1.3, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 50.6, "C_s": "Tinggi", "OM": 8.7, "OM_s": "Tinggi", "ECEC": 5.7, "Ca": 3.0, "Mg": 0.7, "B": 0.4}, {"no": 11, "sup": "IKA", "farmer": "Agus Syabani", "cpid": "F1753183", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.383968, "lon": 96.774557, "tex": "Silty Clay", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 41.8, "C_s": "Cukup", "OM": 7.2, "OM_s": "Tinggi", "ECEC": 10.1, "Ca": 5.7, "Mg": 1.5, "B": 0.4}, {"no": 12, "sup": "IKA", "farmer": "Ahmad Taufiqurrohman", "cpid": "F1216618", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.388637, "lon": 96.775567, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 5.3, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 36.5, "C_s": "Cukup", "OM": 6.3, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 4.0, "Mg": 1.3, "B": 0.3}, {"no": 13, "sup": "IKA", "farmer": "Ahmad Zamroni", "cpid": "F1219889", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.400745, "lon": 96.776615, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 15.7, "P_s": "Cukup", "K": 0.4, "K_s": "Tinggi", "C": 34.9, "C_s": "Cukup", "OM": 6.0, "OM_s": "Cukup", "ECEC": 5.7, "Ca": 3.2, "Mg": 0.9, "B": 0.4}, {"no": 14, "sup": "IKA", "farmer": "Amarollah", "cpid": "F1873036", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.392697, "lon": 96.811967, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 8.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 22.6, "C_s": "Cukup", "OM": 3.9, "OM_s": "Cukup", "ECEC": 5.2, "Ca": 2.7, "Mg": 1.0, "B": 0.3}, {"no": 15, "sup": "IKA", "farmer": "Bang Eki", "cpid": "F1753742", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.630808, "lon": 96.804567, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 17.6, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 36.2, "C_s": "Cukup", "OM": 6.2, "OM_s": "Cukup", "ECEC": 9.1, "Ca": 4.7, "Mg": 1.7, "B": 0.5}, {"no": 16, "sup": "IKA", "farmer": "Bu Fitri", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.466189, "lon": 96.776942, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 47.7, "C_s": "Cukup", "OM": 8.2, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 4.0, "Mg": 1.3, "B": 0.4}, {"no": 17, "sup": "IKA", "farmer": "Bunanjar", "cpid": "F1754763", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.386803, "lon": 96.782796, "tex": "Lempung Berliat", "pH": 5.3, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 2.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 79.3, "C_s": "Tinggi", "OM": 13.7, "OM_s": "Tinggi", "ECEC": 8.1, "Ca": 3.7, "Mg": 1.0, "B": 0.4}, {"no": 18, "sup": "IKA", "farmer": "Dani Sartika", "cpid": "F1849256", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.425068, "lon": 96.791899, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 4.2, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 49.1, "C_s": "Cukup", "OM": 8.5, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.4, "Mg": 0.9, "B": 0.4}, {"no": 19, "sup": "IKA", "farmer": "Eka Setiawan", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.441138, "lon": 96.778959, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 8.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 25.8, "C_s": "Cukup", "OM": 4.4, "OM_s": "Cukup", "ECEC": 5.2, "Ca": 2.7, "Mg": 0.9, "B": 0.2}, {"no": 20, "sup": "IKA", "farmer": "Fajar Hamidin", "cpid": "F1613765", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.3951, "lon": 96.785522, "tex": "Lempung Berliat", "pH": 5.3, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 5.0, "P_s": "Rendah", "K": 0.4, "K_s": "Tinggi", "C": 80.3, "C_s": "Tinggi", "OM": 13.8, "OM_s": "Tinggi", "ECEC": 9.9, "Ca": 4.9, "Mg": 1.4, "B": 0.4}, {"no": 21, "sup": "IKA", "farmer": "Fauziah", "cpid": "F1849255", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.439434, "lon": 96.782256, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.8, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 40.1, "C_s": "Cukup", "OM": 6.9, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 3.1, "Mg": 1.1, "B": 0.3}, {"no": 22, "sup": "IKA", "farmer": "Ikel ditakengon", "cpid": "F1753741", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.640658, "lon": 96.88415, "tex": "Silty Clay", "pH": 5.6, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 29.7, "C_s": "Cukup", "OM": 5.1, "OM_s": "Cukup", "ECEC": 10.3, "Ca": 3.8, "Mg": 1.7, "B": 0.6}, {"no": 23, "sup": "IKA", "farmer": "Khafidzin", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.397852, "lon": 96.765893, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 65.7, "C_s": "Tinggi", "OM": 11.3, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.0, "Mg": 1.0, "B": 0.4}, {"no": 24, "sup": "IKA", "farmer": "Labil Mirsad", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.41224, "lon": 96.858888, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 51.6, "C_s": "Tinggi", "OM": 8.9, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 4.0, "Mg": 1.3, "B": 0.3}, {"no": 25, "sup": "IKA", "farmer": "Mungawam", "cpid": "F1849336", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.383554, "lon": 96.784365, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 1.6, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 40.2, "C_s": "Cukup", "OM": 6.9, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.3, "Mg": 1.1, "B": 0.3}, {"no": 26, "sup": "IKA", "farmer": "Oji", "cpid": "F1615068", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.370759, "lon": 96.778199, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.4, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 43.4, "C_s": "Cukup", "OM": 7.5, "OM_s": "Tinggi", "ECEC": 9.9, "Ca": 4.6, "Mg": 0.9, "B": 0.6}, {"no": 27, "sup": "IKA", "farmer": "Oki Yulianto", "cpid": "F1950920", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.390352, "lon": 96.781823, "tex": "Lempung Berliat", "pH": 6.1, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 2.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 38.9, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 3.5, "Mg": 1.0, "B": 0.3}, {"no": 28, "sup": "IKA", "farmer": "Pak Andi", "cpid": "F1612592", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.464269, "lon": 96.777039, "tex": "Lempung", "pH": 5.0, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 5.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 118.8, "C_s": "Tinggi", "OM": 20.5, "OM_s": "Tinggi", "ECEC": 12.1, "Ca": 6.5, "Mg": 1.2, "B": 0.6}, {"no": 29, "sup": "IKA", "farmer": "Pak Aris", "cpid": "F1753739", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.422495, "lon": 96.767699, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 4.7, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 31.3, "C_s": "Cukup", "OM": 5.4, "OM_s": "Cukup", "ECEC": 5.8, "Ca": 2.9, "Mg": 0.8, "B": 0.3}, {"no": 30, "sup": "IKA", "farmer": "Pak Dimas", "cpid": "F1756558", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.4647, "lon": 96.774644, "tex": "Lempung", "pH": 5.3, "pH_s": "Cukup", "N": 0.9, "N_s": "Rendah", "P": 6.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 115.5, "C_s": "Tinggi", "OM": 19.9, "OM_s": "Tinggi", "ECEC": 14.4, "Ca": 9.1, "Mg": 1.5, "B": 0.6}, {"no": 31, "sup": "IKA", "farmer": "Pak Julpan", "cpid": "F1611593", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.464025, "lon": 96.771836, "tex": "Lempung Berliat", "pH": 5.2, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 6.5, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 96.2, "C_s": "Tinggi", "OM": 16.6, "OM_s": "Tinggi", "ECEC": 11.2, "Ca": 6.2, "Mg": 1.5, "B": 0.5}, {"no": 32, "sup": "IKA", "farmer": "Pak Said", "cpid": "F755189", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.470947, "lon": 96.771708, "tex": "Lempung", "pH": 5.2, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 15.1, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 93.8, "C_s": "Tinggi", "OM": 16.2, "OM_s": "Tinggi", "ECEC": 11.4, "Ca": 7.2, "Mg": 1.7, "B": 0.6}, {"no": 33, "sup": "IKA", "farmer": "Sadri Ario", "cpid": "F1846792", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.41794, "lon": 96.867214, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 3.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 61.0, "C_s": "Tinggi", "OM": 10.5, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.1, "Mg": 1.1, "B": 0.3}, {"no": 34, "sup": "IKA", "farmer": "Sayadi", "cpid": "F1846320", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.426095, "lon": 96.785551, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 64.3, "C_s": "Tinggi", "OM": 11.1, "OM_s": "Tinggi", "ECEC": 7.3, "Ca": 3.6, "Mg": 0.9, "B": 0.4}, {"no": 35, "sup": "IKA", "farmer": "Suhaimi", "cpid": "F1846671", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.392888, "lon": 96.820139, "tex": "Lempung", "pH": 5.3, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.2, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 68.1, "C_s": "Tinggi", "OM": 11.7, "OM_s": "Tinggi", "ECEC": 8.3, "Ca": 4.2, "Mg": 1.0, "B": 0.4}, {"no": 36, "sup": "IKA", "farmer": "Sukardi", "cpid": "F1846786", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.412966, "lon": 96.867615, "tex": "Lempung Berliat", "pH": 5.2, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 4.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 76.6, "C_s": "Tinggi", "OM": 13.2, "OM_s": "Tinggi", "ECEC": 6.7, "Ca": 3.0, "Mg": 0.9, "B": 0.4}, {"no": 37, "sup": "IKA", "farmer": "Syariffuddin A", "cpid": "F1847074", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.399673, "lon": 96.781072, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 15.3, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 28.5, "C_s": "Cukup", "OM": 4.9, "OM_s": "Cukup", "ECEC": 6.0, "Ca": 3.7, "Mg": 1.1, "B": 0.3}, {"no": 38, "sup": "IKA", "farmer": "Tarmiji", "cpid": "F1846750", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.405648, "lon": 96.857967, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.3, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 64.3, "C_s": "Tinggi", "OM": 11.1, "OM_s": "Tinggi", "ECEC": 6.9, "Ca": 3.1, "Mg": 0.9, "B": 0.3}, {"no": 39, "sup": "IKA", "farmer": "Udan Rusdi", "cpid": "F1846816", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.398374, "lon": 96.840109, "tex": "Lempung Berliat", "pH": 6.1, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 21.6, "P_s": "Tinggi", "K": 0.4, "K_s": "Tinggi", "C": 26.5, "C_s": "Cukup", "OM": 4.6, "OM_s": "Cukup", "ECEC": 9.8, "Ca": 5.5, "Mg": 1.5, "B": 0.5}, {"no": 40, "sup": "IKA", "farmer": "Zulfikar", "cpid": "F1846114", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.440064, "lon": 96.77922, "tex": "Lempung Berliat", "pH": 5.3, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 4.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 69.5, "C_s": "Tinggi", "OM": 12.0, "OM_s": "Tinggi", "ECEC": 7.2, "Ca": 3.2, "Mg": 0.9, "B": 0.4}, {"no": 41, "sup": "IKA", "farmer": "Zulkarnain Ag", "cpid": "F1846733", "reg": "Aceh Tengah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.395475, "lon": 96.857308, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 1.8, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 61.4, "C_s": "Tinggi", "OM": 10.6, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.0, "Mg": 1.0, "B": 0.4}, {"no": 42, "sup": "IKA", "farmer": "Dedi Ranggayoni", "cpid": "F1615113", "reg": "Bener Meriah", "date": "2026-08-26", "month": "August", "ha": 1.0, "lat": 4.691253, "lon": 96.851542, "tex": "Lempung Berpasir", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 20.5, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 32.5, "C_s": "Cukup", "OM": 5.6, "OM_s": "Cukup", "ECEC": 4.3, "Ca": 2.8, "Mg": 0.8, "B": 0.4}, {"no": 43, "sup": "IKA", "farmer": "Alfian", "cpid": "F610906", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.466223, "lon": 96.796444, "tex": "Lempung Berliat", "pH": 5.1, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 11.4, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 76.3, "C_s": "Tinggi", "OM": 13.1, "OM_s": "Tinggi", "ECEC": 8.6, "Ca": 4.2, "Mg": 1.2, "B": 0.5}, {"no": 44, "sup": "IKA", "farmer": "Avis", "cpid": "F1755020", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.625217, "lon": 96.830139, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 5.8, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 20.8, "C_s": "Cukup", "OM": 3.6, "OM_s": "Cukup", "ECEC": 8.2, "Ca": 4.3, "Mg": 2.0, "B": 0.4}, {"no": 45, "sup": "IKA", "farmer": "Avis Jimet", "cpid": "F1218696", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.626219, "lon": 96.830911, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.6, "P_s": "Rendah", "K": 0.4, "K_s": "Tinggi", "C": 18.1, "C_s": "Cukup", "OM": 3.1, "OM_s": "Cukup", "ECEC": 7.3, "Ca": 3.3, "Mg": 1.6, "B": 0.4}, {"no": 46, "sup": "IKA", "farmer": "Dhea", "cpid": "F1222249", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.618536, "lon": 96.794842, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 42.4, "C_s": "Cukup", "OM": 7.3, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 4.0, "Mg": 1.1, "B": 0.4}, {"no": 47, "sup": "IKA", "farmer": "Dimas Karang Bayur", "cpid": "F1217104", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.597597, "lon": 96.791833, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 14.5, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 39.6, "C_s": "Cukup", "OM": 6.8, "OM_s": "Tinggi", "ECEC": 5.5, "Ca": 3.3, "Mg": 1.0, "B": 0.4}, {"no": 48, "sup": "IKA", "farmer": "Dimas Kopi Muda", "cpid": "F1219240", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.607722, "lon": 96.791361, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 13.2, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 54.2, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 9.1, "Ca": 6.9, "Mg": 1.8, "B": 0.7}, {"no": 49, "sup": "IKA", "farmer": "Dimas Kopi Tua", "cpid": "F1950274", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.60735, "lon": 96.790675, "tex": "Lempung Berliat", "pH": 6.1, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 19.7, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 44.5, "C_s": "Cukup", "OM": 7.7, "OM_s": "Tinggi", "ECEC": 11.0, "Ca": 7.7, "Mg": 2.1, "B": 0.7}, {"no": 50, "sup": "IKA", "farmer": "Duan", "cpid": "F1753743", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.610628, "lon": 96.7956, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 8.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 51.7, "C_s": "Tinggi", "OM": 8.9, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 4.0, "Mg": 1.2, "B": 0.4}, {"no": 51, "sup": "IKA", "farmer": "Duan 2", "cpid": "F1950557", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.586844, "lon": 96.825486, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 2.3, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 17.4, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 7.3, "Ca": 2.5, "Mg": 1.4, "B": 0.4}, {"no": 52, "sup": "IKA", "farmer": "Gempar", "cpid": "F1849107", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.621989, "lon": 96.822478, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 22.2, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 23.9, "C_s": "Cukup", "OM": 4.1, "OM_s": "Cukup", "ECEC": 8.8, "Ca": 5.2, "Mg": 2.1, "B": 0.5}, {"no": 53, "sup": "IKA", "farmer": "Hasan", "cpid": "F1192708", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.610589, "lon": 96.796514, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 19.8, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 47.6, "C_s": "Cukup", "OM": 8.2, "OM_s": "Tinggi", "ECEC": 6.9, "Ca": 5.1, "Mg": 1.3, "B": 0.5}, {"no": 54, "sup": "IKA", "farmer": "Ira", "cpid": "F1832242", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.620892, "lon": 96.792725, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 11.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 44.1, "C_s": "Cukup", "OM": 7.6, "OM_s": "Tinggi", "ECEC": 5.8, "Ca": 3.6, "Mg": 1.0, "B": 0.4}, {"no": 55, "sup": "IKA", "farmer": "Marwan Yoga", "cpid": "F754547", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.642094, "lon": 96.872528, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 1.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 19.4, "C_s": "Cukup", "OM": 3.3, "OM_s": "Cukup", "ECEC": 7.4, "Ca": 2.2, "Mg": 1.3, "B": 0.4}, {"no": 56, "sup": "IKA", "farmer": "Mulyadi Kebun Atas", "cpid": "F404336", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.669506, "lon": 96.791237, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 6.5, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 77.0, "C_s": "Tinggi", "OM": 13.3, "OM_s": "Tinggi", "ECEC": 9.2, "Ca": 5.2, "Mg": 1.0, "B": 0.6}, {"no": 57, "sup": "IKA", "farmer": "Randi Pantan", "cpid": "F1832243", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.665162, "lon": 96.789875, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 6.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 80.5, "C_s": "Tinggi", "OM": 13.9, "OM_s": "Tinggi", "ECEC": 9.0, "Ca": 4.6, "Mg": 0.8, "B": 0.6}, {"no": 58, "sup": "IKA", "farmer": "Rayya Kebun Bawah", "cpid": "F1222543", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.672462, "lon": 96.793121, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 20.2, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 64.7, "C_s": "Tinggi", "OM": 11.2, "OM_s": "Tinggi", "ECEC": 8.3, "Ca": 5.0, "Mg": 1.0, "B": 0.6}, {"no": 59, "sup": "IKA", "farmer": "Udin Korsel", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.6438, "lon": 96.827467, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 19.4, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 23.7, "C_s": "Cukup", "OM": 4.1, "OM_s": "Cukup", "ECEC": 7.1, "Ca": 3.9, "Mg": 1.5, "B": 0.5}, {"no": 60, "sup": "IKA", "farmer": "Dimas Kakek BM", "cpid": "F1611670", "reg": "Aceh Tengah", "date": "2026-09-03", "month": "September", "ha": 1.0, "lat": 4.610681, "lon": 96.785978, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.6, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 57.5, "C_s": "Tinggi", "OM": 9.9, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 4.0, "Mg": 1.1, "B": 0.4}, {"no": 61, "sup": "KBQB ACEH", "farmer": "Ermawati", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.447825, "lon": 96.763247, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 2.4, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 55.2, "C_s": "Tinggi", "OM": 9.5, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 2.7, "Mg": 0.8, "B": 0.4}, {"no": 62, "sup": "KBQB ACEH", "farmer": "Nalfihas", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.597161, "lon": 96.995338, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 13.9, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 33.1, "C_s": "Cukup", "OM": 5.7, "OM_s": "Cukup", "ECEC": 3.7, "Ca": 2.2, "Mg": 0.7, "B": 0.3}, {"no": 63, "sup": "KBQB ACEH", "farmer": "Sukirah", "cpid": "F105927", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.444663, "lon": 96.774023, "tex": "Lempung Berliat", "pH": 5.2, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 4.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 79.1, "C_s": "Tinggi", "OM": 13.6, "OM_s": "Tinggi", "ECEC": 7.7, "Ca": 3.6, "Mg": 0.8, "B": 0.5}, {"no": 64, "sup": "KBQB ACEH", "farmer": "Hairunnas", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.6106001, "lon": 96.9855562, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 10.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 36.2, "C_s": "Cukup", "OM": 6.2, "OM_s": "Cukup", "ECEC": 4.3, "Ca": 2.6, "Mg": 0.8, "B": 0.3}, {"no": 65, "sup": "KBQB ACEH", "farmer": "Joko Sukanto", "cpid": "F1610957", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.448102, "lon": 96.761068, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 7.7, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 79.2, "C_s": "Tinggi", "OM": 13.6, "OM_s": "Tinggi", "ECEC": 9.8, "Ca": 5.8, "Mg": 1.4, "B": 0.7}, {"no": 66, "sup": "KBQB ACEH", "farmer": "Joko Wagino", "cpid": "F1614962", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.436387, "lon": 96.752494, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 13.1, "P_s": "Cukup", "K": 0.4, "K_s": "Tinggi", "C": 17.6, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 5.7, "Ca": 3.3, "Mg": 1.0, "B": 0.3}, {"no": 67, "sup": "KBQB ACEH", "farmer": "Kurniadi Selian", "cpid": "F1849271", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.635556, "lon": 96.71625, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 12.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 50.0, "C_s": "Cukup", "OM": 8.6, "OM_s": "Tinggi", "ECEC": 7.0, "Ca": 4.7, "Mg": 1.2, "B": 0.5}, {"no": 68, "sup": "KBQB ACEH", "farmer": "Rahim", "cpid": "F1754672", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.430514, "lon": 96.75964, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 34.0, "C_s": "Cukup", "OM": 5.9, "OM_s": "Cukup", "ECEC": 9.7, "Ca": 4.9, "Mg": 1.6, "B": 0.4}, {"no": 69, "sup": "KBQB ACEH", "farmer": "Rudi Aripan", "cpid": "F1832244", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.580374, "lon": 96.808989, "tex": "Silty Clay", "pH": 5.5, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 3.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 30.1, "C_s": "Cukup", "OM": 5.2, "OM_s": "Cukup", "ECEC": 8.5, "Ca": 3.6, "Mg": 1.2, "B": 0.4}, {"no": 70, "sup": "KBQB ACEH", "farmer": "Slamet", "cpid": "F1849424", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.449074, "lon": 96.762525, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 7.0, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 90.0, "C_s": "Tinggi", "OM": 15.5, "OM_s": "Tinggi", "ECEC": 10.4, "Ca": 5.8, "Mg": 1.9, "B": 0.6}, {"no": 71, "sup": "KBQB ACEH", "farmer": "Suherlan", "cpid": "F1753744", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.437802, "lon": 96.758631, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 71.6, "C_s": "Tinggi", "OM": 12.3, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 3.1, "Mg": 0.8, "B": 0.4}, {"no": 72, "sup": "KBQB ACEH", "farmer": "Aripin", "cpid": "F852775", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.534321, "lon": 96.84850, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 15.0, "P_s": "Cukup", "K": 0.4, "K_s": "Tinggi", "C": 59.1, "C_s": "Tinggi", "OM": 10.2, "OM_s": "Tinggi", "ECEC": 9.2, "Ca": 4.8, "Mg": 1.5, "B": 0.5}, {"no": 73, "sup": "KBQB ACEH", "farmer": "Marikun", "cpid": "-", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.431944, "lon": 96.675996, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 27.6, "P_s": "Tinggi", "K": 0.4, "K_s": "Tinggi", "C": 31.4, "C_s": "Cukup", "OM": 5.4, "OM_s": "Cukup", "ECEC": 7.4, "Ca": 4.0, "Mg": 1.4, "B": 0.4}, {"no": 74, "sup": "KBQB ACEH", "farmer": "Rahmi", "cpid": "F1829097", "reg": "Aceh Tengah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.737903, "lon": 96.864661, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.7, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 30.1, "C_s": "Cukup", "OM": 5.2, "OM_s": "Cukup", "ECEC": 5.7, "Ca": 2.7, "Mg": 1.0, "B": 0.4}, {"no": 75, "sup": "OFI INDONESIA", "farmer": "Abdullah", "cpid": "F1829066", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.681234, "lon": 96.775288, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 7.5, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 11.1, "C_s": "Rendah", "OM": 1.9, "OM_s": "Rendah", "ECEC": 7.4, "Ca": 3.6, "Mg": 1.6, "B": 0.2}, {"no": 76, "sup": "OFI INDONESIA", "farmer": "Alimun", "cpid": "F1614319", "reg": "Aceh Tengah", "date": "-", "month": "Unknown", "ha": 0.0, "lat": 4.624042, "lon": 96.789741, "tex": "-", "pH": 5.0, "pH_s": "", "N": 5.0, "N_s": "", "P": 10.0, "P_s": "", "K": 0.0, "K_s": "", "C": 17.0, "C_s": "", "OM": 2.9, "OM_s": "", "ECEC": 7.5, "Ca": 3.0, "Mg": 0.8, "B": 0.15}, {"no": 77, "sup": "OFI INDONESIA", "farmer": "Aljasri", "cpid": "F1612564", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.65767, "lon": 96.85219, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.0, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 15.1, "C_s": "Rendah", "OM": 2.6, "OM_s": "Rendah", "ECEC": 7.7, "Ca": 3.3, "Mg": 1.9, "B": 0.4}, {"no": 78, "sup": "OFI INDONESIA", "farmer": "Darmawandi", "cpid": "F1221237", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.600643, "lon": 96.778218, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.3, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 53.7, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 7.2, "Ca": 4.1, "Mg": 1.0, "B": 0.6}, {"no": 79, "sup": "OFI INDONESIA", "farmer": "Fajarruddin", "cpid": "F1045008", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.650747, "lon": 96.840638, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 5.2, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 12.6, "C_s": "Rendah", "OM": 2.2, "OM_s": "Rendah", "ECEC": 5.3, "Ca": 2.0, "Mg": 1.2, "B": 0.2}, {"no": 80, "sup": "OFI INDONESIA", "farmer": "Habnu", "cpid": "F754888", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.624389, "lon": 96.790523, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 7.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 54.9, "C_s": "Tinggi", "OM": 9.5, "OM_s": "Tinggi", "ECEC": 6.9, "Ca": 3.9, "Mg": 0.8, "B": 0.6}, {"no": 81, "sup": "OFI INDONESIA", "farmer": "Hardiansah", "cpid": "F1874206", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.677102, "lon": 96.814587, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 17.0, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 38.8, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 5.2, "Ca": 3.0, "Mg": 0.8, "B": 0.4}, {"no": 82, "sup": "OFI INDONESIA", "farmer": "Hariza Satiya", "cpid": "F1841107", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.66504, "lon": 96.753484, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 11.9, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 54.1, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 8.1, "Ca": 5.0, "Mg": 1.5, "B": 0.5}, {"no": 83, "sup": "OFI INDONESIA", "farmer": "Ibnu Thaher", "cpid": "F1873899", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.677053, "lon": 96.815903, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 11.7, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 50.6, "C_s": "Tinggi", "OM": 8.7, "OM_s": "Tinggi", "ECEC": 7.2, "Ca": 4.2, "Mg": 1.1, "B": 0.6}, {"no": 84, "sup": "OFI INDONESIA", "farmer": "Latifah", "cpid": "F1829158", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.675211, "lon": 96.744359, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 14.6, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 51.0, "C_s": "Tinggi", "OM": 8.8, "OM_s": "Tinggi", "ECEC": 7.0, "Ca": 5.0, "Mg": 1.3, "B": 0.5}, {"no": 85, "sup": "OFI INDONESIA", "farmer": "Lela Arnita", "cpid": "F1952455", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.656192, "lon": 96.853658, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 30.5, "P_s": "Tinggi", "K": 0.4, "K_s": "Cukup", "C": 15.3, "C_s": "Rendah", "OM": 2.6, "OM_s": "Rendah", "ECEC": 6.8, "Ca": 4.0, "Mg": 1.8, "B": 0.3}, {"no": 86, "sup": "OFI INDONESIA", "farmer": "Mulia Jasman", "cpid": "F1501072", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.675039, "lon": 96.804803, "tex": "Sandy Clay Loam", "pH": 6.1, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 7.7, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 59.5, "C_s": "Tinggi", "OM": 10.3, "OM_s": "Tinggi", "ECEC": 7.9, "Ca": 5.0, "Mg": 1.1, "B": 0.6}, {"no": 87, "sup": "OFI INDONESIA", "farmer": "Nasaruddin", "cpid": "F1193090", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.657503, "lon": 96.854484, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 12.8, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 22.3, "C_s": "Cukup", "OM": 3.8, "OM_s": "Cukup", "ECEC": 8.7, "Ca": 3.7, "Mg": 1.6, "B": 0.5}, {"no": 88, "sup": "OFI INDONESIA", "farmer": "Nasrimas", "cpid": "F1755344", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.665535, "lon": 96.753909, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 26.7, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 46.3, "C_s": "Cukup", "OM": 8.0, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.7, "Mg": 1.1, "B": 0.4}, {"no": 89, "sup": "OFI INDONESIA", "farmer": "Nurani", "cpid": "F610919", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.6735, "lon": 96.74422, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 36.6, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 44.8, "C_s": "Cukup", "OM": 7.7, "OM_s": "Tinggi", "ECEC": 6.6, "Ca": 3.7, "Mg": 1.0, "B": 0.5}, {"no": 90, "sup": "OFI INDONESIA", "farmer": "Ridwan", "cpid": "F1193071", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.60555, "lon": 96.770729, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.4, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 32.2, "C_s": "Cukup", "OM": 5.6, "OM_s": "Cukup", "ECEC": 7.9, "Ca": 3.0, "Mg": 1.2, "B": 0.6}, {"no": 91, "sup": "OFI INDONESIA", "farmer": "Rubaidah", "cpid": "F1717437", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.672833, "lon": 96.753867, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 8.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 53.2, "C_s": "Tinggi", "OM": 9.2, "OM_s": "Tinggi", "ECEC": 6.7, "Ca": 3.9, "Mg": 1.0, "B": 0.5}, {"no": 92, "sup": "OFI INDONESIA", "farmer": "Safriandi", "cpid": "F610836", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.660609, "lon": 96.850925, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 33.7, "P_s": "Tinggi", "K": 0.4, "K_s": "Cukup", "C": 24.8, "C_s": "Cukup", "OM": 4.3, "OM_s": "Cukup", "ECEC": 6.9, "Ca": 4.1, "Mg": 1.4, "B": 0.3}, {"no": 93, "sup": "OFI INDONESIA", "farmer": "Siti Lebah", "cpid": "F1611801", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.681077, "lon": 96.755173, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 2.0, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 17.5, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 8.4, "Ca": 3.3, "Mg": 2.0, "B": 0.4}, {"no": 94, "sup": "OFI INDONESIA", "farmer": "Sofian", "cpid": "F1220102", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.596909, "lon": 96.772297, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 20.5, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 51.6, "C_s": "Tinggi", "OM": 8.9, "OM_s": "Tinggi", "ECEC": 7.4, "Ca": 4.0, "Mg": 1.0, "B": 0.6}, {"no": 95, "sup": "OFI INDONESIA", "farmer": "Suci Nuraisa Wulandari", "cpid": "F1615874", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.67353, "lon": 96.746832, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 14.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 52.1, "C_s": "Tinggi", "OM": 9.0, "OM_s": "Tinggi", "ECEC": 6.7, "Ca": 4.0, "Mg": 1.0, "B": 0.5}, {"no": 96, "sup": "OFI INDONESIA", "farmer": "Suhada KM", "cpid": "F1222668", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.672442, "lon": 96.801731, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 13.8, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 59.3, "C_s": "Tinggi", "OM": 10.2, "OM_s": "Tinggi", "ECEC": 8.0, "Ca": 4.7, "Mg": 1.2, "B": 0.6}, {"no": 97, "sup": "OFI INDONESIA", "farmer": "Sulaiman Sulaiman", "cpid": "F177504", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.672526, "lon": 96.734562, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 8.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 51.5, "C_s": "Tinggi", "OM": 8.9, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 3.2, "Mg": 0.8, "B": 0.5}, {"no": 98, "sup": "OFI INDONESIA", "farmer": "Syeh Midin", "cpid": "F1500920", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.599302, "lon": 96.765217, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 16.2, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 62.8, "C_s": "Tinggi", "OM": 10.8, "OM_s": "Tinggi", "ECEC": 8.0, "Ca": 4.0, "Mg": 1.0, "B": 0.6}, {"no": 99, "sup": "OFI INDONESIA", "farmer": "Zakaria", "cpid": "F1192696", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.656558, "lon": 96.837141, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 3.8, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 10.1, "C_s": "Rendah", "OM": 1.7, "OM_s": "Rendah", "ECEC": 5.8, "Ca": 2.0, "Mg": 1.3, "B": 0.2}, {"no": 100, "sup": "OFI INDONESIA", "farmer": "Zulkarnain", "cpid": "F1193184", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.602795, "lon": 96.775786, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 12.5, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 54.7, "C_s": "Tinggi", "OM": 9.4, "OM_s": "Tinggi", "ECEC": 8.2, "Ca": 4.9, "Mg": 1.4, "B": 0.7}, {"no": 101, "sup": "OFI INDONESIA", "farmer": "Demo Farm", "cpid": "F1222927", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.760503, "lon": 96.889954, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 7.4, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 52.8, "C_s": "Tinggi", "OM": 9.1, "OM_s": "Tinggi", "ECEC": 5.8, "Ca": 2.7, "Mg": 0.9, "B": 0.4}, {"no": 102, "sup": "OFI INDONESIA", "farmer": "Isro Sadi", "cpid": "F1755966", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.762617, "lon": 96.888097, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 12.7, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 55.2, "C_s": "Tinggi", "OM": 9.5, "OM_s": "Tinggi", "ECEC": 6.7, "Ca": 2.9, "Mg": 0.9, "B": 0.6}, {"no": 103, "sup": "OFI INDONESIA", "farmer": "Risdianto", "cpid": "F754765", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 9.6, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 50.2, "C_s": "Tinggi", "OM": 8.7, "OM_s": "Tinggi", "ECEC": 8.1, "Ca": 4.4, "Mg": 1.1, "B": 0.8}, {"no": 104, "sup": "OFI INDONESIA", "farmer": "Hairunnas", "cpid": "-", "reg": "-", "date": "2026-08-06", "month": "August", "ha": 1.0, "lat": 3.198512, "lon": 98.533423, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 15.4, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 35.5, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 4.3, "Ca": 2.6, "Mg": 0.8, "B": 0.3}, {"no": 105, "sup": "OFI INDONESIA", "farmer": "Anna Br Sitepu", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.178157, "lon": 98.446825, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 4.4, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 52.3, "C_s": "Tinggi", "OM": 9.0, "OM_s": "Tinggi", "ECEC": 8.2, "Ca": 6.2, "Mg": 1.1, "B": 1.0}, {"no": 106, "sup": "OFI INDONESIA", "farmer": "Cirem Sinuhaji", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.14469, "lon": 98.532312, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 10.0, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 56.8, "C_s": "Tinggi", "OM": 9.8, "OM_s": "Tinggi", "ECEC": 10.5, "Ca": 7.1, "Mg": 1.4, "B": 0.9}, {"no": 107, "sup": "OFI INDONESIA", "farmer": "Halimah br Ginting", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.202567, "lon": 98.401082, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 3.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 52.5, "C_s": "Tinggi", "OM": 9.1, "OM_s": "Tinggi", "ECEC": 10.0, "Ca": 6.1, "Mg": 1.1, "B": 1.1}, {"no": 108, "sup": "OFI INDONESIA", "farmer": "Nova Anggreini Br", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.145693, "lon": 98.536478, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 22.2, "P_s": "Tinggi", "K": 0.4, "K_s": "Cukup", "C": 57.7, "C_s": "Tinggi", "OM": 9.9, "OM_s": "Tinggi", "ECEC": 9.5, "Ca": 7.9, "Mg": 1.2, "B": 1.0}, {"no": 109, "sup": "OFI INDONESIA", "farmer": "Rabun Br Tarigan", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.147043, "lon": 98.532565, "tex": "Lempung", "pH": 6.0, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 9.7, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 60.7, "C_s": "Tinggi", "OM": 10.5, "OM_s": "Tinggi", "ECEC": 10.7, "Ca": 7.6, "Mg": 1.5, "B": 1.0}, {"no": 110, "sup": "OFI INDONESIA", "farmer": "Rinmiati br Sinuraya", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.21287, "lon": 98.421147, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 5.3, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 71.8, "C_s": "Tinggi", "OM": 12.4, "OM_s": "Tinggi", "ECEC": 15.6, "Ca": 7.9, "Mg": 1.5, "B": 1.0}, {"no": 111, "sup": "OFI INDONESIA", "farmer": "Rosmawati Br Tarigan", "cpid": "-", "reg": "Karo", "date": "2026-08-08", "month": "August", "ha": 1.0, "lat": 3.21337, "lon": 98.42093, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 2.4, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 58.9, "C_s": "Tinggi", "OM": 10.2, "OM_s": "Tinggi", "ECEC": 10.4, "Ca": 5.4, "Mg": 1.0, "B": 1.0}, {"no": 112, "sup": "OFI INDONESIA", "farmer": "Alextra Ginting Alextra", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.232574, "lon": 98.410816, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 1.8, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 74.9, "C_s": "Tinggi", "OM": 12.9, "OM_s": "Tinggi", "ECEC": 7.9, "Ca": 4.8, "Mg": 1.3, "B": 0.6}, {"no": 113, "sup": "OFI INDONESIA", "farmer": "Ali Umar Ginting", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.231343, "lon": 98.405968, "tex": "Lempung", "pH": 5.1, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 11.6, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 105.3, "C_s": "Tinggi", "OM": 18.2, "OM_s": "Tinggi", "ECEC": 9.7, "Ca": 5.1, "Mg": 1.0, "B": 0.5}, {"no": 114, "sup": "OFI INDONESIA", "farmer": "Asep Satria Ginting", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.231343, "lon": 98.405973, "tex": "Lempung Berliat", "pH": 5.1, "pH_s": "Cukup", "N": 0.9, "N_s": "Rendah", "P": 7.3, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 114.7, "C_s": "Tinggi", "OM": 19.8, "OM_s": "Tinggi", "ECEC": 11.6, "Ca": 6.2, "Mg": 1.1, "B": 0.5}, {"no": 115, "sup": "OFI INDONESIA", "farmer": "Dahliana br. Sitepu", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.228301, "lon": 98.403261, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 4.5, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 77.7, "C_s": "Tinggi", "OM": 13.4, "OM_s": "Tinggi", "ECEC": 8.2, "Ca": 5.0, "Mg": 1.2, "B": 0.8}, {"no": 116, "sup": "OFI INDONESIA", "farmer": "Legiren Legiren", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.223906, "lon": 98.392163, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 2.3, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 110.3, "C_s": "Tinggi", "OM": 19.0, "OM_s": "Tinggi", "ECEC": 11.7, "Ca": 6.4, "Mg": 1.0, "B": 0.8}, {"no": 117, "sup": "OFI INDONESIA", "farmer": "Nurhayati br. Sembiring", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.231613, "lon": 98.405236, "tex": "Lempung", "pH": 5.3, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 10.9, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 95.1, "C_s": "Tinggi", "OM": 16.4, "OM_s": "Tinggi", "ECEC": 9.8, "Ca": 5.5, "Mg": 1.0, "B": 0.6}, {"no": 118, "sup": "OFI INDONESIA", "farmer": "Rikki Doni Simanjuntak", "cpid": "-", "reg": "Simalungun", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.215113, "lon": 98.40956, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 4.2, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 70.7, "C_s": "Tinggi", "OM": 12.2, "OM_s": "Tinggi", "ECEC": 11.4, "Ca": 6.2, "Mg": 1.1, "B": 1.1}, {"no": 119, "sup": "OFI INDONESIA", "farmer": "Sampuren Firdaus Ginting", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.22724, "lon": 98.39943, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 12.6, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 81.5, "C_s": "Tinggi", "OM": 14.1, "OM_s": "Tinggi", "ECEC": 8.6, "Ca": 4.7, "Mg": 1.0, "B": 0.9}, {"no": 120, "sup": "OFI INDONESIA", "farmer": "anggi", "cpid": "F403980", "reg": "Bener Meriah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.2, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 35.7, "C_s": "Cukup", "OM": 6.2, "OM_s": "Cukup", "ECEC": 7.6, "Ca": 4.0, "Mg": 1.3, "B": 0.4}, {"no": 121, "sup": "OFI INDONESIA", "farmer": "Darma", "cpid": "F755446", "reg": "Bener Meriah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 10.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 32.4, "C_s": "Cukup", "OM": 5.6, "OM_s": "Cukup", "ECEC": 6.3, "Ca": 3.3, "Mg": 1.2, "B": 0.4}, {"no": 122, "sup": "OFI INDONESIA", "farmer": "Elbi Zikriwansyah", "cpid": "-", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 6.7, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 45.5, "C_s": "Cukup", "OM": 7.8, "OM_s": "Tinggi", "ECEC": 6.0, "Ca": 3.1, "Mg": 0.9, "B": 0.5}, {"no": 123, "sup": "OFI INDONESIA", "farmer": "Irul Fadhillah", "cpid": "F1950483", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 18.5, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 33.2, "C_s": "Cukup", "OM": 5.7, "OM_s": "Cukup", "ECEC": 7.2, "Ca": 4.6, "Mg": 1.6, "B": 0.4}, {"no": 124, "sup": "OFI INDONESIA", "farmer": "Mukhtarudin", "cpid": "F1952196", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 16.1, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 49.0, "C_s": "Cukup", "OM": 8.5, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.2, "Mg": 0.9, "B": 0.5}, {"no": 125, "sup": "OFI INDONESIA", "farmer": "Rahmat", "cpid": "F1192651", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 43.3, "C_s": "Cukup", "OM": 7.5, "OM_s": "Tinggi", "ECEC": 5.2, "Ca": 2.6, "Mg": 0.7, "B": 0.5}, {"no": 126, "sup": "OFI INDONESIA", "farmer": "Risdianto 2", "cpid": "F754765", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 45.7, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 5.7, "Ca": 2.9, "Mg": 1.0, "B": 0.4}, {"no": 127, "sup": "OFI INDONESIA", "farmer": "Sri Wahyuni", "cpid": "F1612406", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 11.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 41.0, "C_s": "Cukup", "OM": 7.1, "OM_s": "Tinggi", "ECEC": 4.5, "Ca": 2.4, "Mg": 0.7, "B": 0.4}, {"no": 128, "sup": "OFI INDONESIA", "farmer": "Supri", "cpid": "-", "reg": "Bener Meriah", "date": "2026-09-22", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 21.0, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 26.8, "C_s": "Cukup", "OM": 4.6, "OM_s": "Cukup", "ECEC": 7.3, "Ca": 3.9, "Mg": 1.2, "B": 0.3}, {"no": 129, "sup": "OFI INDONESIA", "farmer": "Susmika", "cpid": "F1951900", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.783807, "lon": 96.897822, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.6, "P_s": "Rendah", "K": 0.1, "K_s": "Rendah", "C": 38.5, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 3.8, "Ca": 2.2, "Mg": 0.7, "B": 0.4}, {"no": 130, "sup": "OFI INDONESIA", "farmer": "Turut Hartono", "cpid": "F1755885", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.762467, "lon": 96.8834, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 14.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 37.5, "C_s": "Cukup", "OM": 6.5, "OM_s": "Tinggi", "ECEC": 6.5, "Ca": 3.6, "Mg": 1.3, "B": 0.5}, {"no": 131, "sup": "OFI INDONESIA", "farmer": "Yogi Surya Putra", "cpid": "F1755345", "reg": "Bener Meriah", "date": "2026-09-11", "month": "September", "ha": 1.0, "lat": 4.76629, "lon": 96.884694, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 20.2, "P_s": "Tinggi", "K": 0.4, "K_s": "Tinggi", "C": 45.6, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 8.7, "Ca": 4.5, "Mg": 1.4, "B": 0.6}, {"no": 132, "sup": "SSC", "farmer": "Mangihuton Silaen", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.7149066, "lon": 98.91444, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 8.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 17.7, "C_s": "Cukup", "OM": 3.1, "OM_s": "Cukup", "ECEC": 4.5, "Ca": 2.0, "Mg": 0.5, "B": 0.2}, {"no": 133, "sup": "SSC", "farmer": "Berlinson Tambunan", "cpid": "-", "reg": "Simalungun", "date": "2026-08-04", "month": "August", "ha": 1.0, "lat": 2.82295, "lon": 98.78208, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 17.3, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 25.2, "C_s": "Cukup", "OM": 4.3, "OM_s": "Cukup", "ECEC": 5.4, "Ca": 3.5, "Mg": 1.0, "B": 0.2}, {"no": 134, "sup": "SSC", "farmer": "Berlinson Tambunan", "cpid": "-", "reg": "Simalungun", "date": "2026-08-04", "month": "August", "ha": 1.0, "lat": 2.82295, "lon": 98.78208, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 17.3, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 25.2, "C_s": "Cukup", "OM": 4.3, "OM_s": "Cukup", "ECEC": 5.4, "Ca": 3.5, "Mg": 1.0, "B": 0.2}, {"no": 135, "sup": "SSC", "farmer": "Bersan Silaban", "cpid": "F1849638", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.71598, "lon": 98.905649, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 6.1, "P_s": "Rendah", "K": 0.9, "K_s": "Tinggi", "C": 36.3, "C_s": "Cukup", "OM": 6.3, "OM_s": "Tinggi", "ECEC": 11.0, "Ca": 6.7, "Mg": 1.6, "B": 0.4}, {"no": 136, "sup": "SSC", "farmer": "Bikner Damanik", "cpid": "F1849639", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.717489, "lon": 98.927122, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 6.8, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 15.9, "C_s": "Rendah", "OM": 2.7, "OM_s": "Rendah", "ECEC": 3.5, "Ca": 1.5, "Mg": 0.5, "B": 0.2}, {"no": 137, "sup": "SSC", "farmer": "Bilson Sinaga", "cpid": "F1613394", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.834503, "lon": 98.868795, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 9.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 35.3, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 6.5, "Ca": 4.0, "Mg": 0.7, "B": 0.3}, {"no": 138, "sup": "SSC", "farmer": "Emmi Siallagan", "cpid": "F1849770", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.775261, "lon": 98.913292, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 18.2, "P_s": "Cukup", "K": 0.6, "K_s": "Tinggi", "C": 44.5, "C_s": "Cukup", "OM": 7.7, "OM_s": "Tinggi", "ECEC": 6.0, "Ca": 3.8, "Mg": 0.7, "B": 0.3}, {"no": 139, "sup": "SSC", "farmer": "Evawani Verawati Manik", "cpid": "F1754264", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.812242, "lon": 98.830067, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 22.1, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 32.8, "C_s": "Cukup", "OM": 5.7, "OM_s": "Cukup", "ECEC": 6.5, "Ca": 4.7, "Mg": 1.0, "B": 0.3}, {"no": 140, "sup": "SSC", "farmer": "Fitriyani Sigiro Fitriyani", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.83427, "lon": 98.869128, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 15.1, "P_s": "Cukup", "K": 0.5, "K_s": "Tinggi", "C": 21.9, "C_s": "Cukup", "OM": 3.8, "OM_s": "Cukup", "ECEC": 4.5, "Ca": 2.7, "Mg": 0.7, "B": 0.1}, {"no": 141, "sup": "SSC", "farmer": "Haposan Sakkam Damanik", "cpid": "F1849641", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.716001, "lon": 98.914269, "tex": "Liat", "pH": 6.4, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.0, "P_s": "Rendah", "K": 0.9, "K_s": "Tinggi", "C": 29.4, "C_s": "Cukup", "OM": 5.1, "OM_s": "Cukup", "ECEC": 9.3, "Ca": 6.6, "Mg": 1.5, "B": 0.4}, {"no": 142, "sup": "SSC", "farmer": "Heldawati Manik", "cpid": "F1849772", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.774048, "lon": 98.915987, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 11.4, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 38.0, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 5.6, "Ca": 3.3, "Mg": 0.7, "B": 0.2}, {"no": 143, "sup": "SSC", "farmer": "Hendra Sitio", "cpid": "F1849604", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.807701, "lon": 98.805681, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 17.4, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 48.7, "C_s": "Cukup", "OM": 8.4, "OM_s": "Tinggi", "ECEC": 8.0, "Ca": 5.1, "Mg": 1.2, "B": 0.3}, {"no": 144, "sup": "SSC", "farmer": "Jaka P Manik", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.779647, "lon": 98.917352, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 18.4, "P_s": "Cukup", "K": 0.6, "K_s": "Tinggi", "C": 36.0, "C_s": "Cukup", "OM": 6.2, "OM_s": "Cukup", "ECEC": 5.5, "Ca": 3.4, "Mg": 0.8, "B": 0.2}, {"no": 145, "sup": "SSC", "farmer": "James Sitio", "cpid": "F1849588", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.816923, "lon": 98.818923, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 19.5, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 28.4, "C_s": "Cukup", "OM": 4.9, "OM_s": "Cukup", "ECEC": 6.1, "Ca": 3.8, "Mg": 1.0, "B": 0.2}, {"no": 146, "sup": "SSC", "farmer": "Jawalmen Sitio", "cpid": "F1754041", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.813625, "lon": 98.861448, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 10.2, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 40.5, "C_s": "Cukup", "OM": 7.0, "OM_s": "Tinggi", "ECEC": 6.6, "Ca": 3.8, "Mg": 0.8, "B": 0.3}, {"no": 147, "sup": "SSC", "farmer": "Juni Anto Hasibuan", "cpid": "F1849732", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.772389, "lon": 98.914443, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 1.7, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 81.1, "C_s": "Tinggi", "OM": 14.0, "OM_s": "Tinggi", "ECEC": 6.3, "Ca": 3.6, "Mg": 0.6, "B": 0.4}, {"no": 148, "sup": "SSC", "farmer": "Junianti Pardede", "cpid": "F1849705", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.809215, "lon": 98.827273, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 18.6, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 29.1, "C_s": "Cukup", "OM": 5.0, "OM_s": "Cukup", "ECEC": 6.5, "Ca": 4.3, "Mg": 1.2, "B": 0.2}, {"no": 149, "sup": "SSC", "farmer": "Jupiter Sinaga Jupiter", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.776008, "lon": 98.918999, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.0, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 74.7, "C_s": "Tinggi", "OM": 12.9, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 2.8, "Mg": 0.6, "B": 0.4}, {"no": 150, "sup": "SSC", "farmer": "Juwita Dolok Saribu", "cpid": "F1754310", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.807338, "lon": 98.816602, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 27.0, "P_s": "Tinggi", "K": 0.7, "K_s": "Tinggi", "C": 60.7, "C_s": "Tinggi", "OM": 10.5, "OM_s": "Tinggi", "ECEC": 7.0, "Ca": 5.0, "Mg": 1.0, "B": 0.5}, {"no": 151, "sup": "SSC", "farmer": "Lambok Manik", "cpid": "F1849619", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.713175, "lon": 98.913169, "tex": "Sandy Clay Loam", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.4, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 46.0, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 7.0, "Ca": 4.1, "Mg": 0.8, "B": 0.2}, {"no": 152, "sup": "SSC", "farmer": "Lambok Manik", "cpid": "F1849619", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.713175, "lon": 98.913169, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 4.0, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 45.2, "C_s": "Cukup", "OM": 7.8, "OM_s": "Tinggi", "ECEC": 7.8, "Ca": 4.4, "Mg": 0.7, "B": 0.3}, {"no": 153, "sup": "SSC", "farmer": "Lusiana Pardede Pardede", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 0.405, "lat": 2.809923, "lon": 98.828002, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.4, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 54.1, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 5.9, "Ca": 3.8, "Mg": 1.1, "B": 0.4}, {"no": 154, "sup": "SSC", "farmer": "Mangapul Ambarita Mangapul", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.772203, "lon": 98.914707, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 21.9, "P_s": "Tinggi", "K": 0.5, "K_s": "Tinggi", "C": 35.2, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 5.8, "Ca": 4.1, "Mg": 0.8, "B": 0.2}, {"no": 155, "sup": "SSC", "farmer": "Melur Simamora Melur", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.832848, "lon": 98.890864, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 18.0, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 17.2, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 4.8, "Ca": 2.9, "Mg": 0.7, "B": 0.1}, {"no": 156, "sup": "SSC", "farmer": "Monang Manuel Manik", "cpid": "F1849739", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.778294, "lon": 98.914953, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 37.1, "P_s": "Tinggi", "K": 0.7, "K_s": "Tinggi", "C": 43.8, "C_s": "Cukup", "OM": 7.6, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 4.1, "Mg": 0.8, "B": 0.4}, {"no": 157, "sup": "SSC", "farmer": "Pardomuan Panjaitan", "cpid": "F1849751", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.775668, "lon": 98.913153, "tex": "Sandy Clay Loam", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 14.8, "P_s": "Cukup", "K": 0.5, "K_s": "Tinggi", "C": 45.6, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 5.8, "Ca": 3.1, "Mg": 0.7, "B": 0.3}, {"no": 158, "sup": "SSC", "farmer": "Pardomuan Panjaitan", "cpid": "F1849751", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.775668, "lon": 98.913136, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 12.4, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 52.5, "C_s": "Tinggi", "OM": 9.0, "OM_s": "Tinggi", "ECEC": 6.0, "Ca": 3.4, "Mg": 0.6, "B": 0.3}, {"no": 159, "sup": "SSC", "farmer": "Pareston Silaen", "cpid": "F1849654", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.711955, "lon": 98.911475, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.7, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 45.9, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 8.8, "Ca": 5.5, "Mg": 0.9, "B": 0.3}, {"no": 160, "sup": "SSC", "farmer": "Pilihan Manik", "cpid": "F1754360", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.778404, "lon": 98.918095, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 17.3, "P_s": "Cukup", "K": 0.6, "K_s": "Tinggi", "C": 34.3, "C_s": "Cukup", "OM": 5.9, "OM_s": "Cukup", "ECEC": 5.3, "Ca": 3.3, "Mg": 0.7, "B": 0.2}, {"no": 161, "sup": "SSC", "farmer": "Rastina Ambarita", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.810337, "lon": 98.827361, "tex": "Lempung Berliat", "pH": 6.1, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 16.8, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 32.0, "C_s": "Cukup", "OM": 5.5, "OM_s": "Cukup", "ECEC": 7.2, "Ca": 4.9, "Mg": 1.2, "B": 0.3}, {"no": 162, "sup": "SSC", "farmer": "Renti Manik", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.816185, "lon": 98.816437, "tex": "Lempung Berliat", "pH": 6.1, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 16.4, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 33.4, "C_s": "Cukup", "OM": 5.8, "OM_s": "Cukup", "ECEC": 7.2, "Ca": 4.7, "Mg": 1.1, "B": 0.3}, {"no": 163, "sup": "SSC", "farmer": "Robinson Sinaga", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.813253, "lon": 98.819408, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 17.5, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 17.4, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 5.9, "Ca": 3.3, "Mg": 1.0, "B": 0.2}, {"no": 164, "sup": "SSC", "farmer": "Rohana Manik", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.713746, "lon": 98.90962, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.2, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 34.7, "C_s": "Cukup", "OM": 6.0, "OM_s": "Cukup", "ECEC": 7.9, "Ca": 4.9, "Mg": 1.0, "B": 0.3}, {"no": 165, "sup": "SSC", "farmer": "Romian Samosir", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.833965, "lon": 98.868626, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 16.4, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 18.3, "C_s": "Cukup", "OM": 3.2, "OM_s": "Cukup", "ECEC": 4.4, "Ca": 2.4, "Mg": 0.5, "B": 0.1}, {"no": 166, "sup": "SSC", "farmer": "Rudianton H H", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.778685, "lon": 98.92216, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 27.0, "P_s": "Tinggi", "K": 0.5, "K_s": "Tinggi", "C": 31.5, "C_s": "Cukup", "OM": 5.4, "OM_s": "Cukup", "ECEC": 6.0, "Ca": 4.6, "Mg": 0.9, "B": 0.3}, {"no": 167, "sup": "SSC", "farmer": "Ruslan Sinaga", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.833626, "lon": 98.894004, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 5.4, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 15.9, "C_s": "Rendah", "OM": 2.7, "OM_s": "Rendah", "ECEC": 5.0, "Ca": 2.6, "Mg": 0.8, "B": 0.1}, {"no": 168, "sup": "SSC", "farmer": "Sabar Sinaga", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.835804, "lon": 98.865603, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 15.8, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 35.0, "C_s": "Cukup", "OM": 6.0, "OM_s": "Cukup", "ECEC": 6.1, "Ca": 3.7, "Mg": 0.9, "B": 0.3}, {"no": 169, "sup": "SSC", "farmer": "Sahat Manik", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.833845, "lon": 98.868225, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 12.7, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 42.3, "C_s": "Cukup", "OM": 7.3, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 3.5, "Mg": 0.6, "B": 0.3}, {"no": 170, "sup": "SSC", "farmer": "Santa Pakpahan", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.711638, "lon": 98.914186, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 9.9, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 42.7, "C_s": "Cukup", "OM": 7.4, "OM_s": "Tinggi", "ECEC": 8.7, "Ca": 5.0, "Mg": 0.9, "B": 0.3}, {"no": 171, "sup": "SSC", "farmer": "Sarman Silalahi", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.812499, "lon": 98.826064, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 11.6, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 26.2, "C_s": "Cukup", "OM": 4.5, "OM_s": "Cukup", "ECEC": 5.0, "Ca": 3.1, "Mg": 0.8, "B": 0.2}, {"no": 172, "sup": "SSC", "farmer": "Sarmedi Girsang", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.807758, "lon": 98.816188, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 21.0, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 30.3, "C_s": "Cukup", "OM": 5.2, "OM_s": "Cukup", "ECEC": 7.4, "Ca": 5.2, "Mg": 1.2, "B": 0.3}, {"no": 173, "sup": "SSC", "farmer": "Saurus Tarihoran", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.772952, "lon": 98.91858, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 25.4, "P_s": "Tinggi", "K": 0.6, "K_s": "Tinggi", "C": 25.7, "C_s": "Cukup", "OM": 4.4, "OM_s": "Cukup", "ECEC": 5.0, "Ca": 3.2, "Mg": 0.8, "B": 0.2}, {"no": 174, "sup": "SSC", "farmer": "Sunggu Manik", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.712857, "lon": 98.913514, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.1, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 39.0, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 8.6, "Ca": 5.3, "Mg": 1.3, "B": 0.3}, {"no": 175, "sup": "SSC", "farmer": "Susi Elvira", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.717691, "lon": 98.91447, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 5.6, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 32.3, "C_s": "Cukup", "OM": 5.6, "OM_s": "Cukup", "ECEC": 10.9, "Ca": 7.5, "Mg": 1.8, "B": 0.4}, {"no": 176, "sup": "SSC", "farmer": "Susi Elvira", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.717691, "lon": 98.91447, "tex": "Sandy Clay Loam", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.0, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 43.2, "C_s": "Cukup", "OM": 7.5, "OM_s": "Tinggi", "ECEC": 9.2, "Ca": 5.5, "Mg": 1.0, "B": 0.3}, {"no": 177, "sup": "SSC", "farmer": "Susi Lusiana", "cpid": "-", "reg": "Simalungun", "date": "2026-07-31", "month": "July", "ha": 1.0, "lat": 2.717691, "lon": 98.91447, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 2.3, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 65.7, "C_s": "Tinggi", "OM": 11.3, "OM_s": "Tinggi", "ECEC": 11.0, "Ca": 6.6, "Mg": 1.0, "B": 0.5}, {"no": 178, "sup": "SSC", "farmer": "Tiarma Nainggolan Nainggolan", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.833005, "lon": 98.892061, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 31.6, "P_s": "Tinggi", "K": 0.7, "K_s": "Tinggi", "C": 37.4, "C_s": "Cukup", "OM": 6.4, "OM_s": "Tinggi", "ECEC": 5.8, "Ca": 4.4, "Mg": 1.0, "B": 0.3}, {"no": 179, "sup": "SSC", "farmer": "Topandi Marulak Sitio", "cpid": "-", "reg": "Simalungun", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 2.812958, "lon": 98.814693, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 15.2, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 30.4, "C_s": "Cukup", "OM": 5.2, "OM_s": "Cukup", "ECEC": 7.0, "Ca": 4.9, "Mg": 1.1, "B": 0.3}, {"no": 180, "sup": "SSC", "farmer": "Edison Naibaho", "cpid": "F1873724", "reg": "Dairi", "date": "2026-07-30", "month": "July", "ha": 1.0, "lat": 2.758724, "lon": 98.490815, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 3.3, "P_s": "Rendah", "K": 0.8, "K_s": "Tinggi", "C": 79.2, "C_s": "Tinggi", "OM": 13.7, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.4, "Mg": 0.8, "B": 0.6}, {"no": 181, "sup": "SSC", "farmer": "Elisa Sigalingging Elisa", "cpid": "-", "reg": "Dairi", "date": "2026-07-30", "month": "July", "ha": 1.0, "lat": 2.637095, "lon": 98.430718, "tex": "Lempung Berliat", "pH": 5.2, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 2.1, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 101.8, "C_s": "Tinggi", "OM": 17.5, "OM_s": "Tinggi", "ECEC": 10.1, "Ca": 5.3, "Mg": 0.8, "B": 0.8}, {"no": 182, "sup": "SSC", "farmer": "Ganda Tua Marbun", "cpid": "-", "reg": "Dairi", "date": "2026-07-30", "month": "July", "ha": 1.0, "lat": 2.751603, "lon": 98.491532, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 0.7, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 88.9, "C_s": "Tinggi", "OM": 15.3, "OM_s": "Tinggi", "ECEC": 6.9, "Ca": 2.7, "Mg": 0.5, "B": 0.6}, {"no": 183, "sup": "SSC", "farmer": "Pandi Riston Dabukke", "cpid": "-", "reg": "Dairi", "date": "2026-07-30", "month": "July", "ha": 1.0, "lat": 2.75512, "lon": 98.492454, "tex": "Lempung Berliat", "pH": 5.3, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 7.3, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 100.3, "C_s": "Tinggi", "OM": 17.3, "OM_s": "Tinggi", "ECEC": 8.5, "Ca": 4.1, "Mg": 0.7, "B": 1.0}, {"no": 184, "sup": "SSC", "farmer": "Joni Pelawi", "cpid": "F1849210", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.219124, "lon": 98.419279, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.4, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 57.4, "C_s": "Tinggi", "OM": 9.9, "OM_s": "Tinggi", "ECEC": 8.0, "Ca": 5.4, "Mg": 1.3, "B": 0.6}, {"no": 185, "sup": "SSC", "farmer": "Sudianto Situmorang", "cpid": "-", "reg": "Karo", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 3.212332, "lon": 98.424344, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 7.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 58.5, "C_s": "Tinggi", "OM": 10.1, "OM_s": "Tinggi", "ECEC": 8.2, "Ca": 5.0, "Mg": 1.2, "B": 1.0}, {"no": 186, "sup": "SSC", "farmer": "Emil Sigalingging", "cpid": "-", "reg": "Pakpak Bharat", "date": "2026-07-30", "month": "July", "ha": 1.0, "lat": 2.622096, "lon": 98.425688, "tex": "Lempung", "pH": 5.0, "pH_s": "Cukup", "N": 1.2, "N_s": "Rendah", "P": 1.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 158.5, "C_s": "Tinggi", "OM": 27.3, "OM_s": "Tinggi", "ECEC": 10.7, "Ca": 5.5, "Mg": 0.8, "B": 0.7}, {"no": 187, "sup": "SSC", "farmer": "Erwin Sigalingging", "cpid": "-", "reg": "Pakpak Bharat", "date": "2026-07-30", "month": "July", "ha": 1.0, "lat": 2.618423, "lon": 98.420203, "tex": "Lempung Berliat", "pH": 5.3, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 3.3, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 111.3, "C_s": "Tinggi", "OM": 19.2, "OM_s": "Tinggi", "ECEC": 8.3, "Ca": 4.3, "Mg": 0.8, "B": 0.6}, {"no": 188, "sup": "SSC", "farmer": "Kristofel Purba", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-07-20", "month": "July", "ha": 1.0, "lat": 2.203905, "lon": 98.815472, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 17.8, "P_s": "Cukup", "K": 0.6, "K_s": "Tinggi", "C": 90.6, "C_s": "Tinggi", "OM": 15.6, "OM_s": "Tinggi", "ECEC": 13.1, "Ca": 7.1, "Mg": 1.1, "B": 1.1}, {"no": 189, "sup": "SSC", "farmer": "Josmar Silaban", "cpid": "-", "reg": "Simalungun", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.313536, "lon": 99.123896, "tex": "Liat", "pH": 6.1, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 9.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 34.2, "C_s": "Cukup", "OM": 5.9, "OM_s": "Cukup", "ECEC": 6.8, "Ca": 4.9, "Mg": 0.9, "B": 0.3}, {"no": 190, "sup": "SSC", "farmer": "Andus Purba", "cpid": "F1752602", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.178947, "lon": 98.938641, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 4.8, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 79.1, "C_s": "Tinggi", "OM": 13.6, "OM_s": "Tinggi", "ECEC": 10.7, "Ca": 6.8, "Mg": 1.7, "B": 0.8}, {"no": 191, "sup": "SSC", "farmer": "Candra Tampubolon", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.0681, "lon": 99.1005, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 2.6, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 46.7, "C_s": "Cukup", "OM": 8.1, "OM_s": "Tinggi", "ECEC": 7.9, "Ca": 4.0, "Mg": 1.1, "B": 0.3}, {"no": 192, "sup": "SSC", "farmer": "Donna Nainggolan", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 1.977406, "lon": 99.194309, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 7.9, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 32.2, "C_s": "Cukup", "OM": 5.5, "OM_s": "Cukup", "ECEC": 6.4, "Ca": 3.8, "Mg": 0.9, "B": 0.3}, {"no": 193, "sup": "SSC", "farmer": "Erwin Pakpahan", "cpid": "F1610969", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 1.985653, "lon": 99.153454, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 1.7, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 61.1, "C_s": "Tinggi", "OM": 10.5, "OM_s": "Tinggi", "ECEC": 6.0, "Ca": 3.3, "Mg": 0.7, "B": 0.3}, {"no": 194, "sup": "SSC", "farmer": "Haramenak Nababan", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.190399, "lon": 98.95917, "tex": "Liat", "pH": 6.2, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 4.4, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 48.0, "C_s": "Cukup", "OM": 8.3, "OM_s": "Tinggi", "ECEC": 9.9, "Ca": 5.8, "Mg": 1.0, "B": 0.6}, {"no": 195, "sup": "SSC", "farmer": "Harapan Tampubolon", "cpid": "F226901", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.055062, "lon": 99.096845, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.8, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 28.9, "C_s": "Cukup", "OM": 5.0, "OM_s": "Cukup", "ECEC": 5.9, "Ca": 3.1, "Mg": 0.9, "B": 0.3}, {"no": 196, "sup": "SSC", "farmer": "Hasudungan Sihombing", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.134782, "lon": 99.013891, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 38.7, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 5.8, "Ca": 2.8, "Mg": 0.7, "B": 0.3}, {"no": 197, "sup": "SSC", "farmer": "Herman Nainggolan", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.132578, "lon": 99.03004, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 13.5, "P_s": "Cukup", "K": 0.4, "K_s": "Cukup", "C": 38.8, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.9, "Mg": 0.9, "B": 0.3}, {"no": 198, "sup": "SSC", "farmer": "Hisar Purba", "cpid": "F1951965", "reg": "Simalungun", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.201675, "lon": 98.858205, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 1.9, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 91.3, "C_s": "Tinggi", "OM": 15.7, "OM_s": "Tinggi", "ECEC": 13.0, "Ca": 6.4, "Mg": 1.1, "B": 0.9}, {"no": 199, "sup": "SSC", "farmer": "Japar Tampubolon", "cpid": "F1756276", "reg": "Tapanuli Utara", "date": "2026-06-12", "month": "June", "ha": 1.0, "lat": 2.153157, "lon": 99.020866, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 2.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 50.9, "C_s": "Tinggi", "OM": 8.8, "OM_s": "Tinggi", "ECEC": 6.3, "Ca": 3.0, "Mg": 0.7, "B": 0.3}, {"no": 200, "sup": "SSC", "farmer": "Lambok Tampubolon", "cpid": "F1952330", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.069927, "lon": 99.099238, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 22.2, "C_s": "Cukup", "OM": 3.8, "OM_s": "Cukup", "ECEC": 5.1, "Ca": 2.5, "Mg": 0.7, "B": 0.2}, {"no": 201, "sup": "SSC", "farmer": "Lambok Tampubolon", "cpid": "F1952330", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.0705, "lon": 99.0923, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 1.5, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 75.0, "C_s": "Tinggi", "OM": 12.9, "OM_s": "Tinggi", "ECEC": 10.4, "Ca": 5.3, "Mg": 1.1, "B": 0.6}, {"no": 202, "sup": "SSC", "farmer": "Makmur Sormin", "cpid": "F1951029", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.004343, "lon": 99.16274, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 35.2, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 5.1, "Ca": 2.4, "Mg": 0.6, "B": 0.2}, {"no": 203, "sup": "SSC", "farmer": "Mardostahi Sihombing", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.175391, "lon": 98.918775, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 1.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 47.3, "C_s": "Cukup", "OM": 8.1, "OM_s": "Tinggi", "ECEC": 5.6, "Ca": 2.7, "Mg": 0.7, "B": 0.3}, {"no": 204, "sup": "SSC", "farmer": "Nelson Simanjuntak", "cpid": "F1221510", "reg": "Tapanuli Utara", "date": "2026-06-12", "month": "June", "ha": 1.0, "lat": 2.163828, "lon": 99.02232, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 1.6, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 90.7, "C_s": "Tinggi", "OM": 15.6, "OM_s": "Tinggi", "ECEC": 9.3, "Ca": 4.2, "Mg": 0.9, "B": 0.6}, {"no": 205, "sup": "SSC", "farmer": "Nofhaldy Siahaan Nofhaldy", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.041268, "lon": 99.118291, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 35.8, "C_s": "Cukup", "OM": 6.2, "OM_s": "Cukup", "ECEC": 6.2, "Ca": 3.1, "Mg": 0.7, "B": 0.3}, {"no": 206, "sup": "SSC", "farmer": "Nuralom Gultom", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 1.94688, "lon": 99.205814, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.9, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 56.8, "C_s": "Tinggi", "OM": 9.8, "OM_s": "Tinggi", "ECEC": 7.3, "Ca": 4.4, "Mg": 0.8, "B": 0.4}, {"no": 207, "sup": "SSC", "farmer": "Nurmaida Siburian", "cpid": "F1756259", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.132578, "lon": 99.03004, "tex": "Sandy Clay Loam", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 10.8, "P_s": "Cukup", "K": 0.5, "K_s": "Tinggi", "C": 38.4, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 3.6, "Mg": 0.9, "B": 0.3}, {"no": 208, "sup": "SSC", "farmer": "Nurmawati Manurung", "cpid": "F1951212", "reg": "Tapanuli Utara", "date": "2026-06-12", "month": "June", "ha": 1.0, "lat": 2.261202, "lon": 99.059251, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 3.0, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 53.7, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 10.1, "Ca": 6.1, "Mg": 1.1, "B": 0.5}, {"no": 209, "sup": "SSC", "farmer": "P Puja Bagariang", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.0681, "lon": 99.1005, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 4.6, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 29.6, "C_s": "Cukup", "OM": 5.1, "OM_s": "Cukup", "ECEC": 5.5, "Ca": 2.7, "Mg": 0.8, "B": 0.2}, {"no": 210, "sup": "SSC", "farmer": "Prade Senja Gultom", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.023648, "lon": 99.171356, "tex": "Sandy Clay Loam", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 2.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 46.5, "C_s": "Cukup", "OM": 8.0, "OM_s": "Tinggi", "ECEC": 5.4, "Ca": 2.7, "Mg": 0.6, "B": 0.2}, {"no": 211, "sup": "SSC", "farmer": "Redimpson Tampubooon", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.153157, "lon": 99.020856, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.5, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 39.8, "C_s": "Cukup", "OM": 6.9, "OM_s": "Tinggi", "ECEC": 5.6, "Ca": 2.9, "Mg": 0.8, "B": 0.2}, {"no": 212, "sup": "SSC", "farmer": "Rosdiana Pasaribu", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 1.95207, "lon": 99.190656, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 4.8, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 22.0, "C_s": "Cukup", "OM": 3.8, "OM_s": "Cukup", "ECEC": 4.3, "Ca": 2.1, "Mg": 0.6, "B": 0.2}, {"no": 213, "sup": "SSC", "farmer": "Tetty Siregar", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.230693, "lon": 98.96456, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 0.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 61.4, "C_s": "Tinggi", "OM": 10.6, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 2.6, "Mg": 0.6, "B": 0.4}, {"no": 214, "sup": "SSC", "farmer": "Tetty Siregar", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.221607, "lon": 98.957756, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.8, "N_s": "Rendah", "P": 3.5, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 86.0, "C_s": "Tinggi", "OM": 14.8, "OM_s": "Tinggi", "ECEC": 12.8, "Ca": 6.1, "Mg": 1.3, "B": 0.9}, {"no": 215, "sup": "SSC", "farmer": "Tetty Siregar", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.211916, "lon": 98.940448, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 0.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 59.4, "C_s": "Tinggi", "OM": 10.2, "OM_s": "Tinggi", "ECEC": 6.3, "Ca": 2.7, "Mg": 0.6, "B": 0.4}, {"no": 216, "sup": "SSC", "farmer": "Torkis Sidabutar Torkis", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-06-12", "month": "June", "ha": 1.0, "lat": 2.145823, "lon": 98.889874, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.6, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 17.9, "C_s": "Cukup", "OM": 3.1, "OM_s": "Cukup", "ECEC": 5.5, "Ca": 2.7, "Mg": 0.8, "B": 0.2}, {"no": 217, "sup": "SSC", "farmer": "Abdul Jaminar Sirait", "cpid": "F1951282", "reg": "Toba", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.56276, "lon": 99.058199, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 7.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 56.4, "C_s": "Tinggi", "OM": 9.7, "OM_s": "Tinggi", "ECEC": 7.6, "Ca": 4.1, "Mg": 1.0, "B": 0.4}, {"no": 218, "sup": "SSC", "farmer": "Armin Silaen", "cpid": "F1753362", "reg": "Toba", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.299263, "lon": 99.317674, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 8.8, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 20.2, "C_s": "Cukup", "OM": 3.5, "OM_s": "Cukup", "ECEC": 3.9, "Ca": 2.0, "Mg": 0.4, "B": 0.2}, {"no": 219, "sup": "SSC", "farmer": "Efendi T Samosir", "cpid": "-", "reg": "Toba", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.29487, "lon": 99.33172, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 2.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 17.2, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 2.7, "Ca": 1.3, "Mg": 0.3, "B": 0.1}, {"no": 220, "sup": "SSC", "farmer": "Hugo Sijabat Hugo", "cpid": "-", "reg": "Toba", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.561312, "lon": 99.05863, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 15.2, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 70.8, "C_s": "Tinggi", "OM": 12.2, "OM_s": "Tinggi", "ECEC": 12.3, "Ca": 7.3, "Mg": 1.5, "B": 0.8}, {"no": 221, "sup": "SSC", "farmer": "Juliman Silaen Juliman", "cpid": "-", "reg": "Toba", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.339178, "lon": 99.327169, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.6, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 35.1, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 5.9, "Ca": 4.1, "Mg": 1.4, "B": 0.3}, {"no": 222, "sup": "SSC", "farmer": "Leo Arnold Siahaan", "cpid": "F1951199", "reg": "Toba", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.30352, "lon": 99.024416, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 2.8, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 35.0, "C_s": "Cukup", "OM": 6.0, "OM_s": "Cukup", "ECEC": 4.6, "Ca": 2.2, "Mg": 0.5, "B": 0.2}, {"no": 223, "sup": "SSC", "farmer": "Martauli Sirait", "cpid": "F1951249", "reg": "Toba", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.562225, "lon": 99.058825, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 3.5, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 71.6, "C_s": "Tinggi", "OM": 12.3, "OM_s": "Tinggi", "ECEC": 8.6, "Ca": 5.1, "Mg": 1.2, "B": 0.4}, {"no": 224, "sup": "SSC", "farmer": "Mestiana Sihotang", "cpid": "-", "reg": "Toba", "date": "2026-06-13", "month": "June", "ha": 1.0, "lat": 2.562424, "lon": 99.028825, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.5, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 60.1, "C_s": "Tinggi", "OM": 10.4, "OM_s": "Tinggi", "ECEC": 8.7, "Ca": 4.3, "Mg": 1.1, "B": 0.4}, {"no": 225, "sup": "SSC", "farmer": "Parulian Manurung", "cpid": "F1951213", "reg": "Toba", "date": "2026-06-12", "month": "June", "ha": 1.0, "lat": 2.564155, "lon": 99.057978, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 39.0, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 7.4, "Ca": 3.9, "Mg": 0.9, "B": 0.3}, {"no": 226, "sup": "SSC", "farmer": "Rio Sitorus", "cpid": "-", "reg": "Toba", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.57483, "lon": 99.036234, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.2, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 58.4, "C_s": "Tinggi", "OM": 10.1, "OM_s": "Tinggi", "ECEC": 6.0, "Ca": 2.4, "Mg": 0.6, "B": 0.2}, {"no": 227, "sup": "SSC", "farmer": "Wanson Gultom", "cpid": "-", "reg": "Toba", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.531565, "lon": 99.042645, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 6.2, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 17.5, "C_s": "Cukup", "OM": 3.0, "OM_s": "Cukup", "ECEC": 4.5, "Ca": 2.0, "Mg": 0.7, "B": 0.1}, {"no": 228, "sup": "SSC", "farmer": "Will Steven Sitorus", "cpid": "-", "reg": "Toba", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.563092, "lon": 99.05757, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 13.9, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 25.1, "C_s": "Cukup", "OM": 4.3, "OM_s": "Cukup", "ECEC": 6.1, "Ca": 3.3, "Mg": 0.8, "B": 0.2}, {"no": 229, "sup": "SSC", "farmer": "Will Steven Sitorus", "cpid": "-", "reg": "Toba", "date": "2026-06-11", "month": "June", "ha": 1.0, "lat": 2.563092, "lon": 99.05757, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 9.8, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 25.0, "C_s": "Cukup", "OM": 4.3, "OM_s": "Cukup", "ECEC": 5.5, "Ca": 2.8, "Mg": 0.7, "B": 0.2}, {"no": 230, "sup": "SSC", "farmer": "Frans Marganda Hutagalung", "cpid": "-", "reg": "Samosir", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.446464, "lon": 98.53446, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 19.4, "C_s": "Cukup", "OM": 3.3, "OM_s": "Cukup", "ECEC": 4.0, "Ca": 1.8, "Mg": 0.8, "B": 0.3}, {"no": 231, "sup": "SSC", "farmer": "Jose Martin Hutagalung", "cpid": "-", "reg": "Samosir", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.446464, "lon": 98.53446, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.2, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 53.5, "C_s": "Tinggi", "OM": 9.2, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 3.6, "Mg": 0.8, "B": 0.5}, {"no": 232, "sup": "SSC", "farmer": "Meslinar Ida Simbolon", "cpid": "-", "reg": "Samosir", "date": "2026-06-15", "month": "June", "ha": 1.0, "lat": 2.445942, "lon": 98.534299, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 1.6, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 48.5, "C_s": "Cukup", "OM": 8.4, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 2.8, "Mg": 0.8, "B": 0.4}, {"no": 233, "sup": "SSC", "farmer": "Bastianus Silitonga", "cpid": "F1952254", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.204098, "lon": 99.022266, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 3.1, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 66.9, "C_s": "Tinggi", "OM": 11.5, "OM_s": "Tinggi", "ECEC": 11.8, "Ca": 6.5, "Mg": 1.3, "B": 1.1}, {"no": 234, "sup": "SSC", "farmer": "Betti Nababan", "cpid": "F1840731", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150961, "lon": 98.869921, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.2, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 26.2, "C_s": "Cukup", "OM": 4.5, "OM_s": "Cukup", "ECEC": 7.5, "Ca": 3.2, "Mg": 1.1, "B": 0.3}, {"no": 235, "sup": "SSC", "farmer": "Denni Juliana Butarbutar", "cpid": "F1756027", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.1495, "lon": 98.883868, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 5.1, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 20.7, "C_s": "Cukup", "OM": 3.6, "OM_s": "Cukup", "ECEC": 9.2, "Ca": 4.4, "Mg": 1.4, "B": 0.5}, {"no": 236, "sup": "SSC", "farmer": "Eva Supriani Nainggolan", "cpid": "F1840815", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150439, "lon": 98.869572, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 3.3, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 26.2, "C_s": "Cukup", "OM": 4.5, "OM_s": "Cukup", "ECEC": 6.3, "Ca": 2.5, "Mg": 0.9, "B": 0.3}, {"no": 237, "sup": "SSC", "farmer": "Jalontar Manalu", "cpid": "F1840880", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150447, "lon": 98.870661, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.5, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 19.5, "C_s": "Cukup", "OM": 3.4, "OM_s": "Cukup", "ECEC": 6.5, "Ca": 2.8, "Mg": 1.0, "B": 0.3}, {"no": 238, "sup": "SSC", "farmer": "Jonner Rumabutar", "cpid": "F1840907", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.15107, "lon": 98.886927, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.5, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 18.9, "C_s": "Cukup", "OM": 3.3, "OM_s": "Cukup", "ECEC": 7.9, "Ca": 3.9, "Mg": 1.2, "B": 0.3}, {"no": 239, "sup": "SSC", "farmer": "Kardinal Simanjuntak", "cpid": "F1220490", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.168087, "lon": 99.033854, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 4.5, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 40.2, "C_s": "Cukup", "OM": 6.9, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.5, "Mg": 0.8, "B": 0.3}, {"no": 240, "sup": "SSC", "farmer": "Maison Rumabutar", "cpid": "F1840986", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150028, "lon": 98.869074, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 2.6, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 15.3, "C_s": "Rendah", "OM": 2.6, "OM_s": "Rendah", "ECEC": 4.8, "Ca": 1.9, "Mg": 0.7, "B": 0.2}, {"no": 241, "sup": "SSC", "farmer": "Marsaut Rumabutar", "cpid": "F1841021", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.151069, "lon": 98.86953, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 3.5, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 26.2, "C_s": "Cukup", "OM": 4.5, "OM_s": "Cukup", "ECEC": 6.5, "Ca": 2.5, "Mg": 0.9, "B": 0.3}, {"no": 242, "sup": "SSC", "farmer": "Parto Tambunan", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-02", "month": "May", "ha": 1.0, "lat": 1.971752, "lon": 99.09913, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 1.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 54.0, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 6.0, "Ca": 2.8, "Mg": 0.6, "B": 0.4}, {"no": 243, "sup": "SSC", "farmer": "Parto Tambunan", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-02", "month": "May", "ha": 1.0, "lat": 1.971752, "lon": 99.09913, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 4.8, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 28.2, "C_s": "Cukup", "OM": 4.9, "OM_s": "Cukup", "ECEC": 5.4, "Ca": 2.7, "Mg": 0.7, "B": 0.2}, {"no": 244, "sup": "SSC", "farmer": "Rionita Manurung", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150761, "lon": 98.870792, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.0, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 13.8, "C_s": "Rendah", "OM": 2.4, "OM_s": "Rendah", "ECEC": 7.7, "Ca": 4.7, "Mg": 1.3, "B": 0.2}, {"no": 245, "sup": "SSC", "farmer": "Romaida Aritonang", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150201, "lon": 98.86892, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 6.6, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 19.0, "C_s": "Cukup", "OM": 3.3, "OM_s": "Cukup", "ECEC": 8.5, "Ca": 4.4, "Mg": 1.3, "B": 0.4}, {"no": 246, "sup": "SSC", "farmer": "Rosmaini Damanik", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150258, "lon": 98.869523, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.4, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 16.5, "C_s": "Rendah", "OM": 2.9, "OM_s": "Cukup", "ECEC": 7.3, "Ca": 3.6, "Mg": 1.2, "B": 0.3}, {"no": 247, "sup": "SSC", "farmer": "Serli Rinatal Nababan", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150497, "lon": 98.869796, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 3.8, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 24.9, "C_s": "Cukup", "OM": 4.3, "OM_s": "Cukup", "ECEC": 10.1, "Ca": 4.9, "Mg": 1.7, "B": 0.5}, {"no": 248, "sup": "SSC", "farmer": "Sumuang Rumabutar", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.150349, "lon": 98.869073, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.0, "P_s": "Rendah", "K": 0.5, "K_s": "Tinggi", "C": 12.9, "C_s": "Rendah", "OM": 2.2, "OM_s": "Rendah", "ECEC": 5.1, "Ca": 2.2, "Mg": 0.7, "B": 0.2}, {"no": 249, "sup": "SSC", "farmer": "Tetti Purba", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-05-05", "month": "May", "ha": 1.0, "lat": 2.151306, "lon": 98.871502, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.9, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 15.9, "C_s": "Rendah", "OM": 2.7, "OM_s": "Rendah", "ECEC": 8.8, "Ca": 4.7, "Mg": 1.5, "B": 0.3}, {"no": 250, "sup": "SSC", "farmer": "Arman Purba", "cpid": "F1752605", "reg": "Tapanuli Utara", "date": "2026-09-08", "month": "September", "ha": 1.0, "lat": 2.204121, "lon": 98.822563, "tex": "Lempung Berliat", "pH": 5.2, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 6.2, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 61.7, "C_s": "Tinggi", "OM": 10.6, "OM_s": "Tinggi", "ECEC": 7.8, "Ca": 3.2, "Mg": 0.7, "B": 0.7}, {"no": 251, "sup": "SSC", "farmer": "Arman Purba", "cpid": "F1752605", "reg": "Tapanuli Utara", "date": "2026-09-08", "month": "September", "ha": 1.0, "lat": 2.204279, "lon": 98.82262, "tex": "Lempung Berliat", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.2, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 61.8, "C_s": "Tinggi", "OM": 10.6, "OM_s": "Tinggi", "ECEC": 7.5, "Ca": 4.5, "Mg": 1.0, "B": 0.5}, {"no": 252, "sup": "UJANG JAYA", "farmer": "Armada", "cpid": "F1829135", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.697927, "lon": 96.769527, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 26.3, "P_s": "Tinggi", "K": 0.6, "K_s": "Tinggi", "C": 29.4, "C_s": "Cukup", "OM": 5.1, "OM_s": "Cukup", "ECEC": 8.9, "Ca": 4.8, "Mg": 1.6, "B": 0.6}, {"no": 253, "sup": "UJANG JAYA", "farmer": "Armada", "cpid": "F1829135", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.697927, "lon": 96.769527, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 26.3, "P_s": "Tinggi", "K": 0.6, "K_s": "Tinggi", "C": 29.4, "C_s": "Cukup", "OM": 5.1, "OM_s": "Cukup", "ECEC": 8.9, "Ca": 4.8, "Mg": 1.6, "B": 0.6}, {"no": 254, "sup": "UJANG JAYA", "farmer": "Armas", "cpid": "F1829173", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.688847, "lon": 96.776322, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 10.1, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 50.9, "C_s": "Tinggi", "OM": 8.8, "OM_s": "Tinggi", "ECEC": 9.2, "Ca": 5.5, "Mg": 1.3, "B": 0.8}, {"no": 255, "sup": "UJANG JAYA", "farmer": "Armas", "cpid": "F1829173", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.688847, "lon": 96.776322, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 10.1, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 50.9, "C_s": "Tinggi", "OM": 8.8, "OM_s": "Tinggi", "ECEC": 9.2, "Ca": 5.5, "Mg": 1.3, "B": 0.8}, {"no": 256, "sup": "UJANG JAYA", "farmer": "Samsul Bahri", "cpid": "F1193088", "reg": "Aceh Tengah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.686136, "lon": 96.782493, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 6.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 52.5, "C_s": "Tinggi", "OM": 9.1, "OM_s": "Tinggi", "ECEC": 6.2, "Ca": 3.7, "Mg": 0.9, "B": 0.5}, {"no": 257, "sup": "UJANG JAYA", "farmer": "Selamat Basaruddin", "cpid": "F1828837", "reg": "Aceh Tengah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.689243, "lon": 96.776012, "tex": "Lempung Berliat", "pH": 5.4, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 3.3, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 13.0, "C_s": "Rendah", "OM": 2.2, "OM_s": "Rendah", "ECEC": 6.6, "Ca": 2.4, "Mg": 1.2, "B": 0.2}, {"no": 258, "sup": "UJANG JAYA", "farmer": "Abdul Zalil", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.748437, "lon": 96.862441, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.3, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 44.0, "C_s": "Cukup", "OM": 7.6, "OM_s": "Tinggi", "ECEC": 4.9, "Ca": 2.7, "Mg": 0.8, "B": 0.6}, {"no": 259, "sup": "UJANG JAYA", "farmer": "Adelia Cyntia Bella", "cpid": "F1192589", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.736548, "lon": 96.865245, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.8, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 46.8, "C_s": "Cukup", "OM": 8.1, "OM_s": "Tinggi", "ECEC": 5.3, "Ca": 3.2, "Mg": 0.9, "B": 0.5}, {"no": 260, "sup": "UJANG JAYA", "farmer": "Adi Uenda", "cpid": "F1192796", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.765725, "lon": 96.874379, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 44.2, "C_s": "Cukup", "OM": 7.6, "OM_s": "Tinggi", "ECEC": 5.3, "Ca": 3.0, "Mg": 0.8, "B": 0.4}, {"no": 261, "sup": "UJANG JAYA", "farmer": "Afrianda", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.726205, "lon": 96.878304, "tex": "Lempung Berpasir", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 23.7, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 26.1, "C_s": "Cukup", "OM": 4.5, "OM_s": "Cukup", "ECEC": 3.5, "Ca": 2.1, "Mg": 0.7, "B": 0.3}, {"no": 262, "sup": "UJANG JAYA", "farmer": "Ali Hasmi", "cpid": "F1829076", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.747694, "lon": 96.866409, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 7.0, "P_s": "Rendah", "K": 0.4, "K_s": "Tinggi", "C": 34.1, "C_s": "Cukup", "OM": 5.9, "OM_s": "Cukup", "ECEC": 8.9, "Ca": 4.1, "Mg": 1.7, "B": 0.6}, {"no": 263, "sup": "UJANG JAYA", "farmer": "Amir Mahmud", "cpid": "F852420", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.726476, "lon": 96.924128, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 8.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 38.6, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 5.7, "Ca": 3.6, "Mg": 1.2, "B": 0.4}, {"no": 264, "sup": "UJANG JAYA", "farmer": "Amri Hakim", "cpid": "F1192475", "reg": "Bener Meriah", "date": "2026-08-02", "month": "August", "ha": 1.0, "lat": 4.722951, "lon": 96.927404, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 15.7, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 58.0, "C_s": "Tinggi", "OM": 10.0, "OM_s": "Tinggi", "ECEC": 7.3, "Ca": 3.9, "Mg": 1.0, "B": 0.6}, {"no": 265, "sup": "UJANG JAYA", "farmer": "Asri A Hidayat", "cpid": "F852573", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.719288, "lon": 96.916472, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 25.9, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 39.2, "C_s": "Cukup", "OM": 6.8, "OM_s": "Tinggi", "ECEC": 5.7, "Ca": 3.3, "Mg": 0.9, "B": 0.5}, {"no": 266, "sup": "UJANG JAYA", "farmer": "Asrizal", "cpid": "F1192736", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.749813, "lon": 96.883991, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.3, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 18.5, "C_s": "Cukup", "OM": 3.2, "OM_s": "Cukup", "ECEC": 6.3, "Ca": 2.3, "Mg": 1.2, "B": 0.3}, {"no": 267, "sup": "UJANG JAYA", "farmer": "Azwin", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.746676, "lon": 96.861562, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 13.0, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 41.7, "C_s": "Cukup", "OM": 7.2, "OM_s": "Tinggi", "ECEC": 6.3, "Ca": 3.3, "Mg": 1.0, "B": 0.6}, {"no": 268, "sup": "UJANG JAYA", "farmer": "Bahrullah", "cpid": "F1192491", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.725783, "lon": 96.928504, "tex": "Liat", "pH": 5.2, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 3.1, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 16.2, "C_s": "Rendah", "OM": 2.8, "OM_s": "Rendah", "ECEC": 6.8, "Ca": 2.0, "Mg": 1.2, "B": 0.3}, {"no": 269, "sup": "UJANG JAYA", "farmer": "Benni Aris Setiawan", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.736382, "lon": 96.865188, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 10.0, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 37.9, "C_s": "Cukup", "OM": 6.5, "OM_s": "Tinggi", "ECEC": 4.1, "Ca": 2.5, "Mg": 0.8, "B": 0.4}, {"no": 270, "sup": "UJANG JAYA", "farmer": "Bimas Aditya", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.738454, "lon": 96.881971, "tex": "Lempung Berpasir", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 22.1, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 29.9, "C_s": "Cukup", "OM": 5.2, "OM_s": "Cukup", "ECEC": 3.4, "Ca": 2.1, "Mg": 0.6, "B": 0.3}, {"no": 271, "sup": "UJANG JAYA", "farmer": "Budiman", "cpid": "F1829155", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.725343, "lon": 96.914758, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 12.4, "P_s": "Cukup", "K": 0.5, "K_s": "Tinggi", "C": 15.7, "C_s": "Rendah", "OM": 2.7, "OM_s": "Rendah", "ECEC": 7.1, "Ca": 3.3, "Mg": 1.6, "B": 0.3}, {"no": 272, "sup": "UJANG JAYA", "farmer": "Dasmika Ismail", "cpid": "F1192441", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.727492, "lon": 96.929538, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 7.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 45.8, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 6.5, "Ca": 3.5, "Mg": 1.1, "B": 0.5}, {"no": 273, "sup": "UJANG JAYA", "farmer": "Erfansyah", "cpid": "F852776", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.748067, "lon": 96.858227, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 15.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 40.2, "C_s": "Cukup", "OM": 6.9, "OM_s": "Tinggi", "ECEC": 4.4, "Ca": 2.7, "Mg": 0.8, "B": 0.5}, {"no": 274, "sup": "UJANG JAYA", "farmer": "Hairu Nasrullah", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.734072, "lon": 96.922022, "tex": "Lempung Berliat", "pH": 6.1, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 8.2, "P_s": "Rendah", "K": 0.4, "K_s": "Tinggi", "C": 48.6, "C_s": "Cukup", "OM": 8.4, "OM_s": "Tinggi", "ECEC": 7.3, "Ca": 4.1, "Mg": 1.1, "B": 0.5}, {"no": 275, "sup": "UJANG JAYA", "farmer": "Handri", "cpid": "F1192358", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.711622, "lon": 96.917416, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 14.4, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 38.7, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 4.5, "Ca": 2.7, "Mg": 0.8, "B": 0.4}, {"no": 276, "sup": "UJANG JAYA", "farmer": "Hayaturrahmah", "cpid": "F1192598", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.736176, "lon": 96.878846, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 4.6, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 69.0, "C_s": "Tinggi", "OM": 11.9, "OM_s": "Tinggi", "ECEC": 7.2, "Ca": 3.9, "Mg": 0.9, "B": 0.5}, {"no": 277, "sup": "UJANG JAYA", "farmer": "Ichsani Walidaini", "cpid": "F1192600", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.735669, "lon": 96.866809, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 48.3, "C_s": "Cukup", "OM": 8.3, "OM_s": "Tinggi", "ECEC": 5.5, "Ca": 3.1, "Mg": 0.8, "B": 0.5}, {"no": 278, "sup": "UJANG JAYA", "farmer": "Idris", "cpid": "F1192363", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.717577, "lon": 96.919642, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 28.0, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 35.4, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 6.9, "Ca": 3.7, "Mg": 1.2, "B": 0.5}, {"no": 279, "sup": "UJANG JAYA", "farmer": "Iftah Hakim", "cpid": "F852714", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.731738, "lon": 96.92819, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 4.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 59.9, "C_s": "Tinggi", "OM": 10.3, "OM_s": "Tinggi", "ECEC": 7.7, "Ca": 4.5, "Mg": 1.2, "B": 0.5}, {"no": 280, "sup": "UJANG JAYA", "farmer": "Ikhlasdi", "cpid": "F852832", "reg": "Bener Meriah", "date": "2026-08-03", "month": "August", "ha": 1.0, "lat": 4.73471, "lon": 96.866925, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 4.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 41.3, "C_s": "Cukup", "OM": 7.1, "OM_s": "Tinggi", "ECEC": 4.9, "Ca": 3.0, "Mg": 0.8, "B": 0.4}, {"no": 281, "sup": "UJANG JAYA", "farmer": "Indera Purnama", "cpid": "F852418", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.730453, "lon": 96.913434, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 10.2, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 42.1, "C_s": "Cukup", "OM": 7.3, "OM_s": "Tinggi", "ECEC": 6.5, "Ca": 4.6, "Mg": 1.2, "B": 0.5}, {"no": 282, "sup": "UJANG JAYA", "farmer": "Ismawati", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.732439, "lon": 96.919987, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 6.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 55.0, "C_s": "Tinggi", "OM": 9.5, "OM_s": "Tinggi", "ECEC": 6.4, "Ca": 3.2, "Mg": 1.0, "B": 0.5}, {"no": 283, "sup": "UJANG JAYA", "farmer": "Ivan Syabana Rizka", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.739058, "lon": 96.864597, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 6.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 48.1, "C_s": "Cukup", "OM": 8.3, "OM_s": "Tinggi", "ECEC": 5.0, "Ca": 2.9, "Mg": 0.8, "B": 0.5}, {"no": 284, "sup": "UJANG JAYA", "farmer": "Jamaluddin", "cpid": "F852794", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.73672, "lon": 96.873493, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 25.8, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 37.1, "C_s": "Cukup", "OM": 6.4, "OM_s": "Tinggi", "ECEC": 4.6, "Ca": 2.9, "Mg": 0.8, "B": 0.4}, {"no": 285, "sup": "UJANG JAYA", "farmer": "Kamisyah", "cpid": "F1192438", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.723617, "lon": 96.931488, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 15.0, "P_s": "Cukup", "K": 0.4, "K_s": "Tinggi", "C": 32.0, "C_s": "Cukup", "OM": 5.5, "OM_s": "Cukup", "ECEC": 6.7, "Ca": 3.9, "Mg": 1.3, "B": 0.4}, {"no": 286, "sup": "UJANG JAYA", "farmer": "M Azan", "cpid": "F852712", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.73451, "lon": 96.921029, "tex": "Lempung Berliat", "pH": 6.0, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 10.7, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 40.2, "C_s": "Cukup", "OM": 6.9, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 4.3, "Mg": 1.3, "B": 0.5}, {"no": 287, "sup": "UJANG JAYA", "farmer": "M Hanafiah Siagian", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.733597, "lon": 96.869447, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 13.2, "P_s": "Cukup", "K": 0.1, "K_s": "Rendah", "C": 37.5, "C_s": "Cukup", "OM": 6.5, "OM_s": "Tinggi", "ECEC": 4.2, "Ca": 2.4, "Mg": 0.8, "B": 0.4}, {"no": 288, "sup": "UJANG JAYA", "farmer": "M Nasir A", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.740244, "lon": 96.874459, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 21.0, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 34.6, "C_s": "Cukup", "OM": 6.0, "OM_s": "Cukup", "ECEC": 4.1, "Ca": 2.8, "Mg": 0.8, "B": 0.4}, {"no": 289, "sup": "UJANG JAYA", "farmer": "Maswandi", "cpid": "F1829079", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.749845, "lon": 96.8632, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 2.8, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 64.9, "C_s": "Tinggi", "OM": 11.2, "OM_s": "Tinggi", "ECEC": 7.3, "Ca": 3.9, "Mg": 0.9, "B": 0.6}, {"no": 290, "sup": "UJANG JAYA", "farmer": "Mirna Agra Simehate", "cpid": "F1829091", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.732305, "lon": 96.869112, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 2.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 49.8, "C_s": "Cukup", "OM": 8.6, "OM_s": "Tinggi", "ECEC": 5.6, "Ca": 3.1, "Mg": 0.8, "B": 0.4}, {"no": 291, "sup": "UJANG JAYA", "farmer": "Muliansyah", "cpid": "F852425", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.730972, "lon": 96.914206, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 19.9, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 46.6, "C_s": "Cukup", "OM": 8.0, "OM_s": "Tinggi", "ECEC": 6.5, "Ca": 4.2, "Mg": 1.1, "B": 0.5}, {"no": 292, "sup": "UJANG JAYA", "farmer": "Nurisnani", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.738979, "lon": 96.87266, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 17.2, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 36.1, "C_s": "Cukup", "OM": 6.2, "OM_s": "Cukup", "ECEC": 4.1, "Ca": 2.6, "Mg": 0.9, "B": 0.4}, {"no": 293, "sup": "UJANG JAYA", "farmer": "Rasidah", "cpid": "F1192473", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.728702, "lon": 96.932564, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.8, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 45.5, "C_s": "Cukup", "OM": 7.8, "OM_s": "Tinggi", "ECEC": 5.9, "Ca": 3.4, "Mg": 0.9, "B": 0.5}, {"no": 294, "sup": "UJANG JAYA", "farmer": "Rusdiansyah", "cpid": "F1192465", "reg": "Bener Meriah", "date": "2026-07-29", "month": "July", "ha": 1.0, "lat": 4.729375, "lon": 96.919368, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 15.5, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 57.9, "C_s": "Tinggi", "OM": 10.0, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 3.9, "Mg": 1.0, "B": 0.5}, {"no": 295, "sup": "UJANG JAYA", "farmer": "Rusdiansyah", "cpid": "F1192465", "reg": "Bener Meriah", "date": "2026-07-29", "month": "July", "ha": 1.0, "lat": 4.729375, "lon": 96.919368, "tex": "Lempung", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 15.5, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 57.9, "C_s": "Tinggi", "OM": 10.0, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 3.9, "Mg": 1.0, "B": 0.5}, {"no": 296, "sup": "UJANG JAYA", "farmer": "Sabri", "cpid": "F1192695", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.728857, "lon": 96.931299, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 9.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 47.7, "C_s": "Cukup", "OM": 8.2, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 3.7, "Mg": 1.2, "B": 0.5}, {"no": 297, "sup": "UJANG JAYA", "farmer": "Sahibul", "cpid": "F852661", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.72277, "lon": 96.927433, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 7.8, "P_s": "Rendah", "K": 0.4, "K_s": "Tinggi", "C": 28.8, "C_s": "Cukup", "OM": 5.0, "OM_s": "Cukup", "ECEC": 8.6, "Ca": 4.1, "Mg": 1.5, "B": 0.6}, {"no": 298, "sup": "UJANG JAYA", "farmer": "Salihin", "cpid": "F1192370", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.713839, "lon": 96.914813, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 13.6, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 33.3, "C_s": "Cukup", "OM": 5.7, "OM_s": "Cukup", "ECEC": 4.9, "Ca": 2.8, "Mg": 0.9, "B": 0.4}, {"no": 299, "sup": "UJANG JAYA", "farmer": "Samsiah", "cpid": "F1192729", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.750758, "lon": 96.883033, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 7.4, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 43.5, "C_s": "Cukup", "OM": 7.5, "OM_s": "Tinggi", "ECEC": 5.2, "Ca": 3.0, "Mg": 0.9, "B": 0.4}, {"no": 300, "sup": "UJANG JAYA", "farmer": "Sarifuddin Zuhri", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.742604, "lon": 96.861011, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 9.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 43.3, "C_s": "Cukup", "OM": 7.5, "OM_s": "Tinggi", "ECEC": 5.6, "Ca": 3.0, "Mg": 1.0, "B": 0.6}, {"no": 301, "sup": "UJANG JAYA", "farmer": "Sarwani", "cpid": "F1192237", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.724013, "lon": 96.921366, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 14.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 53.0, "C_s": "Tinggi", "OM": 9.1, "OM_s": "Tinggi", "ECEC": 6.1, "Ca": 3.9, "Mg": 1.0, "B": 0.7}, {"no": 302, "sup": "UJANG JAYA", "farmer": "Satria Mahara", "cpid": "F1829058", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.744409, "lon": 96.8577, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 6.8, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 45.9, "C_s": "Cukup", "OM": 7.9, "OM_s": "Tinggi", "ECEC": 5.1, "Ca": 3.0, "Mg": 0.9, "B": 0.4}, {"no": 303, "sup": "UJANG JAYA", "farmer": "Sinarmini", "cpid": "F1192469", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.725585, "lon": 96.931386, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 11.0, "P_s": "Cukup", "K": 0.4, "K_s": "Tinggi", "C": 17.0, "C_s": "Cukup", "OM": 2.9, "OM_s": "Cukup", "ECEC": 5.5, "Ca": 2.7, "Mg": 1.2, "B": 0.2}, {"no": 304, "sup": "UJANG JAYA", "farmer": "Sirmadi", "cpid": "F1192789", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.758338, "lon": 96.891761, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 19.4, "P_s": "Cukup", "K": 0.4, "K_s": "Tinggi", "C": 49.2, "C_s": "Cukup", "OM": 8.5, "OM_s": "Tinggi", "ECEC": 7.9, "Ca": 4.5, "Mg": 1.3, "B": 0.8}, {"no": 305, "sup": "UJANG JAYA", "farmer": "Suadi", "cpid": "F1192724", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.750523, "lon": 96.88816, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 4.4, "P_s": "Rendah", "K": 0.1, "K_s": "Rendah", "C": 44.3, "C_s": "Cukup", "OM": 7.6, "OM_s": "Tinggi", "ECEC": 5.1, "Ca": 2.9, "Mg": 0.8, "B": 0.4}, {"no": 306, "sup": "UJANG JAYA", "farmer": "Sukmawi", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.728767, "lon": 96.874592, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.7, "P_s": "Rendah", "K": 0.1, "K_s": "Rendah", "C": 45.0, "C_s": "Cukup", "OM": 7.8, "OM_s": "Tinggi", "ECEC": 4.5, "Ca": 2.5, "Mg": 0.7, "B": 0.4}, {"no": 307, "sup": "UJANG JAYA", "farmer": "Sukri Nasution", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.745666, "lon": 96.865726, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 16.4, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 51.4, "C_s": "Tinggi", "OM": 8.9, "OM_s": "Tinggi", "ECEC": 6.6, "Ca": 3.5, "Mg": 1.0, "B": 0.6}, {"no": 308, "sup": "UJANG JAYA", "farmer": "Sukri WPS", "cpid": "F1192766", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.744008, "lon": 96.894875, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.6, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 37.5, "C_s": "Cukup", "OM": 6.5, "OM_s": "Tinggi", "ECEC": 4.8, "Ca": 3.2, "Mg": 0.9, "B": 0.4}, {"no": 309, "sup": "UJANG JAYA", "farmer": "Syaiful Bahri", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.737783, "lon": 96.864352, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 36.1, "P_s": "Tinggi", "K": 0.2, "K_s": "Cukup", "C": 35.5, "C_s": "Cukup", "OM": 6.1, "OM_s": "Cukup", "ECEC": 4.7, "Ca": 3.2, "Mg": 0.8, "B": 0.5}, {"no": 310, "sup": "UJANG JAYA", "farmer": "Syamsiar", "cpid": "F1192271", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.733051, "lon": 96.921966, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 47.4, "C_s": "Cukup", "OM": 8.2, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.7, "Mg": 1.0, "B": 0.5}, {"no": 311, "sup": "UJANG JAYA", "farmer": "Syamsiar Syamsiar", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-07", "month": "August", "ha": 1.0, "lat": 4.733051, "lon": 96.921966, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 15.3, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 47.4, "C_s": "Cukup", "OM": 8.2, "OM_s": "Tinggi", "ECEC": 6.8, "Ca": 3.7, "Mg": 1.0, "B": 0.5}, {"no": 312, "sup": "UJANG JAYA", "farmer": "Turino", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-10", "month": "August", "ha": 1.0, "lat": 4.730076, "lon": 96.870316, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 11.4, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 61.2, "C_s": "Tinggi", "OM": 10.6, "OM_s": "Tinggi", "ECEC": 8.5, "Ca": 4.8, "Mg": 1.2, "B": 0.9}, {"no": 313, "sup": "UJANG JAYA", "farmer": "Yuri Yusida", "cpid": "F1192437", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.733569, "lon": 96.920818, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 10.3, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 29.2, "C_s": "Cukup", "OM": 5.0, "OM_s": "Cukup", "ECEC": 6.4, "Ca": 3.2, "Mg": 1.3, "B": 0.4}, {"no": 314, "sup": "UJANG JAYA", "farmer": "Yusbi", "cpid": "F1829032", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.721347, "lon": 96.916203, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 6.9, "P_s": "Rendah", "K": 0.1, "K_s": "Rendah", "C": 38.1, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 4.6, "Ca": 3.0, "Mg": 0.8, "B": 0.4}, {"no": 315, "sup": "UJANG JAYA", "farmer": "Yuspikan", "cpid": "F1192450", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": 4.72788, "lon": 96.931956, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 5.2, "P_s": "Rendah", "K": 0.4, "K_s": "Tinggi", "C": 13.9, "C_s": "Rendah", "OM": 2.4, "OM_s": "Rendah", "ECEC": 6.8, "Ca": 2.8, "Mg": 1.5, "B": 0.3}, {"no": 316, "sup": "UJANG JAYA", "farmer": "Hamdi", "cpid": "F1192448", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": null, "lon": null, "tex": "Lempung", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.2, "P_s": "Rendah", "K": 0.1, "K_s": "Rendah", "C": 39.2, "C_s": "Cukup", "OM": 6.8, "OM_s": "Tinggi", "ECEC": 4.0, "Ca": 2.4, "Mg": 0.7, "B": 0.4}, {"no": 317, "sup": "UJANG JAYA", "farmer": "Khairuddin", "cpid": "-", "reg": "Bener Meriah", "date": "2026-08-24", "month": "August", "ha": 1.0, "lat": null, "lon": null, "tex": "Lempung", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 13.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 41.5, "C_s": "Cukup", "OM": 7.2, "OM_s": "Tinggi", "ECEC": 4.7, "Ca": 3.0, "Mg": 0.9, "B": 0.4}, {"no": 318, "sup": "UJANG JAYA", "farmer": "Amiruddin Amiruddin", "cpid": "-", "reg": "Gayo Lues", "date": "2026-07-15", "month": "July", "ha": 1.0, "lat": 3.955468, "lon": 97.364362, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 1.9, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 21.9, "C_s": "Cukup", "OM": 3.8, "OM_s": "Cukup", "ECEC": 4.5, "Ca": 2.2, "Mg": 1.0, "B": 0.2}, {"no": 319, "sup": "UJANG JAYA", "farmer": "Abdal Wahid", "cpid": "-", "reg": "Gayo Lues", "date": "2026-07-15", "month": "July", "ha": 1.0, "lat": 3.923089, "lon": 97.38545, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 1.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 42.2, "C_s": "Cukup", "OM": 7.3, "OM_s": "Tinggi", "ECEC": 5.8, "Ca": 2.9, "Mg": 1.0, "B": 0.3}, {"no": 320, "sup": "UJANG JAYA", "farmer": "Julpendi Julpendi", "cpid": "-", "reg": "Gayo Lues", "date": "2026-07-15", "month": "July", "ha": 1.0, "lat": 3.920292, "lon": 97.385964, "tex": "Lempung Berliat", "pH": 5.6, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 1.9, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 65.3, "C_s": "Tinggi", "OM": 11.3, "OM_s": "Tinggi", "ECEC": 7.2, "Ca": 4.3, "Mg": 1.3, "B": 0.6}, {"no": 321, "sup": "UJANG JAYA", "farmer": "Sumur Sumur", "cpid": "-", "reg": "Gayo Lues", "date": "2026-07-15", "month": "July", "ha": 1.0, "lat": 3.936405, "lon": 97.372668, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 1.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 44.4, "C_s": "Cukup", "OM": 7.7, "OM_s": "Tinggi", "ECEC": 5.3, "Ca": 2.3, "Mg": 0.7, "B": 0.3}, {"no": 322, "sup": "UJANG JAYA", "farmer": "Akhir Ritonga", "cpid": "-", "reg": "Tapanuli Selatan", "date": "2026-01-15", "month": "January", "ha": 1.0, "lat": 1.80891, "lon": 99.40503, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 11.8, "P_s": "Cukup", "K": 1.1, "K_s": "Tinggi", "C": 87.4, "C_s": "Tinggi", "OM": 15.1, "OM_s": "Tinggi", "ECEC": 19.6, "Ca": 15.0, "Mg": 2.7, "B": 0.8}, {"no": 323, "sup": "UJANG JAYA", "farmer": "Alimuda Ritonga", "cpid": "-", "reg": "Tapanuli Selatan", "date": "2026-01-15", "month": "January", "ha": 1.0, "lat": 1.80553, "lon": 99.41139, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 8.9, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 38.6, "C_s": "Cukup", "OM": 6.7, "OM_s": "Tinggi", "ECEC": 8.5, "Ca": 4.4, "Mg": 1.1, "B": 0.4}, {"no": 324, "sup": "UJANG JAYA", "farmer": "Alimudin Ritonga", "cpid": "-", "reg": "Tapanuli Selatan", "date": "2026-01-15", "month": "January", "ha": 1.0, "lat": 1.80338, "lon": 99.41154, "tex": "Silty Clay Loam", "pH": 5.7, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 13.0, "P_s": "Cukup", "K": 0.5, "K_s": "Tinggi", "C": 81.0, "C_s": "Tinggi", "OM": 14.0, "OM_s": "Tinggi", "ECEC": 19.3, "Ca": 16.8, "Mg": 2.6, "B": 1.2}, {"no": 325, "sup": "UJANG JAYA", "farmer": "Kayasakti Nasution", "cpid": "-", "reg": "Tapanuli Selatan", "date": "2026-01-15", "month": "January", "ha": 1.0, "lat": 1.80689, "lon": 99.40615, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 1.9, "P_s": "Rendah", "K": 0.6, "K_s": "Tinggi", "C": 67.6, "C_s": "Tinggi", "OM": 11.7, "OM_s": "Tinggi", "ECEC": 11.8, "Ca": 7.9, "Mg": 1.5, "B": 0.5}, {"no": 326, "sup": "UJANG JAYA", "farmer": "Megawati Simangunsong", "cpid": "-", "reg": "Tapanuli Utara", "date": "2026-01-11", "month": "January", "ha": 1.0, "lat": 2.118352, "lon": 98.971291, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 1.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 40.3, "C_s": "Cukup", "OM": 7.0, "OM_s": "Tinggi", "ECEC": 7.1, "Ca": 3.4, "Mg": 0.8, "B": 0.2}, {"no": 327, "sup": "UJANG JAYA", "farmer": "Francis Tampubolon", "cpid": "-", "reg": "Toba", "date": "2026-01-10", "month": "January", "ha": 1.0, "lat": 2.297976, "lon": 99.010425, "tex": "Liat", "pH": 5.3, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 4.6, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 13.8, "C_s": "Rendah", "OM": 2.4, "OM_s": "Rendah", "ECEC": 4.7, "Ca": 2.4, "Mg": 0.7, "B": 0.2}, {"no": 328, "sup": "UJANG JAYA", "farmer": "Loinar Sianipar", "cpid": "-", "reg": "Toba", "date": "2026-01-11", "month": "January", "ha": 1.0, "lat": 2.291516, "lon": 99.008786, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 7.2, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 23.9, "C_s": "Cukup", "OM": 4.1, "OM_s": "Cukup", "ECEC": 5.2, "Ca": 2.9, "Mg": 0.7, "B": 0.1}, {"no": 329, "sup": "UJANG JAYA", "farmer": "Ali Muda Ritonga", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198607, "lon": 98.533315, "tex": "Liat", "pH": 6.1, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.8, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 61.9, "C_s": "Tinggi", "OM": 10.7, "OM_s": "Tinggi", "ECEC": 14.7, "Ca": 10.1, "Mg": 2.1, "B": 0.6}, {"no": 330, "sup": "UJANG JAYA", "farmer": "Aplolos Tampubolon", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198597, "lon": 98.533348, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 4.3, "P_s": "Rendah", "K": 0.1, "K_s": "Rendah", "C": 11.3, "C_s": "Rendah", "OM": 2.0, "OM_s": "Rendah", "ECEC": 3.1, "Ca": 1.1, "Mg": 0.4, "B": 0.1}, {"no": 331, "sup": "UJANG JAYA", "farmer": "Dali Halawa", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198654, "lon": 98.533384, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 6.5, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 11.9, "C_s": "Rendah", "OM": 2.0, "OM_s": "Rendah", "ECEC": 3.6, "Ca": 1.6, "Mg": 0.5, "B": 0.1}, {"no": 332, "sup": "UJANG JAYA", "farmer": "Daryanto Sample A", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198594, "lon": 98.533261, "tex": "Liat", "pH": 5.9, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 9.7, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 34.6, "C_s": "Cukup", "OM": 6.0, "OM_s": "Cukup", "ECEC": 7.8, "Ca": 4.0, "Mg": 1.2, "B": 0.3}, {"no": 333, "sup": "UJANG JAYA", "farmer": "Daryanto Sample B", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198599, "lon": 98.533273, "tex": "Lempung Berliat", "pH": 5.8, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 51.5, "C_s": "Tinggi", "OM": 8.9, "OM_s": "Tinggi", "ECEC": 6.7, "Ca": 3.0, "Mg": 0.8, "B": 0.5}, {"no": 334, "sup": "UJANG JAYA", "farmer": "Daryanto Sample C", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198646, "lon": 98.533278, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 4.4, "P_s": "Rendah", "K": 0.4, "K_s": "Cukup", "C": 53.8, "C_s": "Tinggi", "OM": 9.3, "OM_s": "Tinggi", "ECEC": 12.1, "Ca": 7.1, "Mg": 1.8, "B": 0.5}, {"no": 335, "sup": "UJANG JAYA", "farmer": "Ginda Tampubolon", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198618, "lon": 98.533301, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 9.0, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 14.2, "C_s": "Rendah", "OM": 2.5, "OM_s": "Rendah", "ECEC": 3.7, "Ca": 1.6, "Mg": 0.5, "B": 0.1}, {"no": 336, "sup": "UJANG JAYA", "farmer": "Hadalian Ritonga", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198598, "lon": 98.53328, "tex": "Liat", "pH": 6.1, "pH_s": "Cukup", "N": 0.6, "N_s": "Rendah", "P": 8.1, "P_s": "Rendah", "K": 0.7, "K_s": "Tinggi", "C": 86.7, "C_s": "Tinggi", "OM": 14.9, "OM_s": "Tinggi", "ECEC": 26.0, "Ca": 23.4, "Mg": 3.1, "B": 0.6}, {"no": 337, "sup": "UJANG JAYA", "farmer": "Hermanto Panjaitan", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198629, "lon": 98.533319, "tex": "Liat", "pH": 5.8, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 13.9, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 21.1, "C_s": "Cukup", "OM": 3.6, "OM_s": "Cukup", "ECEC": 5.8, "Ca": 2.8, "Mg": 0.9, "B": 0.2}, {"no": 338, "sup": "UJANG JAYA", "farmer": "Larisma Sianipar", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198609, "lon": 98.533316, "tex": "Lempung Berliat", "pH": 5.3, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 14.4, "P_s": "Cukup", "K": 0.3, "K_s": "Cukup", "C": 5.3, "C_s": "Rendah", "OM": 0.9, "OM_s": "Rendah", "ECEC": 3.9, "Ca": 1.7, "Mg": 0.7, "B": 0.1}, {"no": 339, "sup": "UJANG JAYA", "farmer": "Martua Manurung", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198577, "lon": 98.53325, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 4.6, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 44.4, "C_s": "Cukup", "OM": 7.7, "OM_s": "Tinggi", "ECEC": 6.5, "Ca": 2.7, "Mg": 0.8, "B": 0.4}, {"no": 340, "sup": "UJANG JAYA", "farmer": "Maruba Manurung", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198597, "lon": 98.533266, "tex": "Lempung Berliat", "pH": 5.9, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 23.5, "P_s": "Tinggi", "K": 0.3, "K_s": "Cukup", "C": 26.3, "C_s": "Cukup", "OM": 4.5, "OM_s": "Cukup", "ECEC": 7.0, "Ca": 4.0, "Mg": 1.3, "B": 0.2}, {"no": 341, "sup": "UJANG JAYA", "farmer": "Mulyadi Hendra Sinaga", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198571, "lon": 98.53327, "tex": "Liat", "pH": 5.6, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 6.3, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 38.0, "C_s": "Cukup", "OM": 6.6, "OM_s": "Tinggi", "ECEC": 8.8, "Ca": 4.2, "Mg": 1.3, "B": 0.3}, {"no": 342, "sup": "UJANG JAYA", "farmer": "Thony Tampubolom", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198572, "lon": 98.533316, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 15.1, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 15.6, "C_s": "Rendah", "OM": 2.7, "OM_s": "Rendah", "ECEC": 4.7, "Ca": 2.4, "Mg": 0.7, "B": 0.1}, {"no": 343, "sup": "UJANG JAYA", "farmer": "Trisno B", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198593, "lon": 98.533269, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.5, "N_s": "Rendah", "P": 5.4, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 66.2, "C_s": "Tinggi", "OM": 11.4, "OM_s": "Tinggi", "ECEC": 9.1, "Ca": 4.1, "Mg": 1.0, "B": 0.5}, {"no": 344, "sup": "UJANG JAYA", "farmer": "Trisno B Sample", "cpid": "-", "reg": "Toba", "date": "2026-03-05", "month": "March", "ha": 1.0, "lat": 3.198576, "lon": 98.533255, "tex": "Liat", "pH": 5.7, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 5.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 51.2, "C_s": "Tinggi", "OM": 8.8, "OM_s": "Tinggi", "ECEC": 7.9, "Ca": 3.8, "Mg": 1.1, "B": 0.4}, {"no": 345, "sup": "UJANG JAYA", "farmer": "Wariston Manurung", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198625, "lon": 98.533358, "tex": "Liat", "pH": 5.4, "pH_s": "Cukup", "N": 0.1, "N_s": "Rendah", "P": 19.0, "P_s": "Cukup", "K": 0.2, "K_s": "Cukup", "C": 15.5, "C_s": "Rendah", "OM": 2.7, "OM_s": "Rendah", "ECEC": 4.9, "Ca": 2.2, "Mg": 0.8, "B": 0.1}, {"no": 346, "sup": "UJANG JAYA", "farmer": "Wariston Manurung", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.198687, "lon": 98.533382, "tex": "Liat", "pH": 6.0, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 8.3, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 29.0, "C_s": "Cukup", "OM": 5.0, "OM_s": "Cukup", "ECEC": 6.7, "Ca": 3.9, "Mg": 1.0, "B": 0.3}, {"no": 347, "sup": "UJANG JAYA", "farmer": "Wariston Manurung", "cpid": "-", "reg": "Toba", "date": "2026-03-04", "month": "March", "ha": 1.0, "lat": 3.19861, "lon": 98.533335, "tex": "Liat", "pH": 5.5, "pH_s": "Cukup", "N": 0.2, "N_s": "Rendah", "P": 7.9, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 16.0, "C_s": "Rendah", "OM": 2.8, "OM_s": "Rendah", "ECEC": 4.8, "Ca": 2.1, "Mg": 0.7, "B": 0.1}, {"no": 348, "sup": "UJANG JAYA", "farmer": "Aria Kintawar", "cpid": "-", "reg": "Bener Meriah", "date": "2026-09-27", "month": "September", "ha": 1.0, "lat": 4.729375, "lon": 96.919368, "tex": "Lempung", "pH": 5.6, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 6.1, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 50.7, "C_s": "Tinggi", "OM": 8.7, "OM_s": "Tinggi", "ECEC": 5.4, "Ca": 2.7, "Mg": 0.8, "B": 0.4}, {"no": 349, "sup": "UJANG JAYA", "farmer": "Arwin Simehati", "cpid": "-", "reg": "Bener Meriah", "date": "2026-09-27", "month": "September", "ha": 1.0, "lat": 4.724847, "lon": 96.928211, "tex": "Lempung Berliat", "pH": 5.7, "pH_s": "Cukup", "N": 0.3, "N_s": "Rendah", "P": 3.6, "P_s": "Rendah", "K": 0.2, "K_s": "Cukup", "C": 41.6, "C_s": "Cukup", "OM": 7.2, "OM_s": "Tinggi", "ECEC": 5.3, "Ca": 2.6, "Mg": 1.0, "B": 0.3}, {"no": 350, "sup": "UJANG JAYA", "farmer": "Ahmad Safar", "cpid": "-", "reg": "Kerinci", "date": "2026-09-30", "month": "September", "ha": 1.0, "lat": -1.739632, "lon": 101.342661, "tex": "Lempung", "pH": 6.7, "pH_s": "Tinggi", "N": 0.3, "N_s": "Rendah", "P": 12.2, "P_s": "Cukup", "K": 0.5, "K_s": "Tinggi", "C": 34.1, "C_s": "Cukup", "OM": 5.9, "OM_s": "Cukup", "ECEC": 17.1, "Ca": 13.9, "Mg": 2.7, "B": 1.1}, {"no": 351, "sup": "UJANG JAYA", "farmer": "Alfiza", "cpid": "-", "reg": "Kerinci", "date": "2026-09-30", "month": "September", "ha": 1.0, "lat": -1.739866, "lon": 101.329456, "tex": "Lempung", "pH": 5.9, "pH_s": "Cukup", "N": 0.7, "N_s": "Rendah", "P": 7.0, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 77.1, "C_s": "Tinggi", "OM": 13.3, "OM_s": "Tinggi", "ECEC": 12.6, "Ca": 7.9, "Mg": 0.9, "B": 1.1}, {"no": 352, "sup": "UJANG JAYA", "farmer": "Candriadi", "cpid": "-", "reg": "Kerinci", "date": "2026-09-30", "month": "September", "ha": 1.0, "lat": -1.736893, "lon": 101.324093, "tex": "Lempung", "pH": 6.3, "pH_s": "Cukup", "N": 0.4, "N_s": "Rendah", "P": 3.6, "P_s": "Rendah", "K": 0.3, "K_s": "Cukup", "C": 52.5, "C_s": "Tinggi", "OM": 9.1, "OM_s": "Tinggi", "ECEC": 12.3, "Ca": 11.0, "Mg": 1.8, "B": 1.1}];
+
+    const PROVINCE_MAP = {
+        'Aceh Tengah': 'Aceh',
+        'Bener Meriah': 'Aceh',
+        'Gayo Lues': 'Aceh',
+        'Aceh Selatan': 'Aceh',
+        'Simalungun': 'North Sumatra',
+        'Tapanuli Utara': 'North Sumatra',
+        'Toba': 'North Sumatra',
+        'Karo': 'North Sumatra',
+        'Dairi': 'North Sumatra',
+        'Tapanuli Selatan': 'North Sumatra',
+        'Samosir': 'North Sumatra',
+        'Pakpak Bharat': 'North Sumatra',
+        'Kerinci': 'Jambi'
+    };
+
+    const MONTH_ORDER = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Unknown'];
+
+    const PIE_COLORS = [
+        '#006241', '#1e40af', '#d97706', '#0d9488', '#7c3aed', '#e11d48',
+        '#2563eb', '#16a34a', '#ca8a04', '#4f46e5', '#db2777', '#059669', '#64748b'
+    ];
+
+    // Initialize Leaflet Map
+    const map = L.map('map').setView([3.5, 97.8], 7);
+    const esriGrayLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Tiles © Esri' });
+    const esriSatLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles © Esri' });
+    const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+
+    esriGrayLayer.addTo(map);
+    L.control.layers({
+        "Clean Light Map (Esri)": esriGrayLayer,
+        "Satellite View (Esri)": esriSatLayer,
+        "Street Map (OSM)": osmLayer
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+
+    const PARAM_CONFIG = {
+        'pH':    { label: 'pH (air)',           valKey: 'pH',   stKey: 'pH_s', lowMax: 5.0,  highMin: 6.5 },
+        'N':     { label: 'Total N (%)',        valKey: 'N',    stKey: 'N_s',  lowMax: 5.0,  highMin: 6.0 },
+        'P':     { label: 'Fosfor (mg/kg)',     valKey: 'P',    stKey: 'P_s',  lowMax: 10.0, highMin: 20.0 },
+        'K':     { label: 'Kalium (cmol/kg)',   valKey: 'K',    stKey: 'K_s',  lowMax: 0.2,  highMin: 0.4 },
+        'C_Org': { label: 'C-Organik (g/kg)',   valKey: 'C',    stKey: 'C_s',  lowMax: 17.0, highMin: 50.0 },
+        'OM':    { label: 'Bahan Organik (%)',  valKey: 'OM',   stKey: 'OM_s', lowMax: 2.9,  highMin: 6.2 },
+        'KTK':   { label: 'KTK / ECEC',         valKey: 'ECEC', stKey: '',     lowMax: 7.5,  highMin: 20.0 },
+        'Ca':    { label: 'Calcium (cmol/kg)',  valKey: 'Ca',   stKey: '',     lowMax: 3.0,  highMin: 8.0 },
+        'Mg':    { label: 'Magnesium (cmol/kg)',valKey: 'Mg',   stKey: '',     lowMax: 0.8,  highMin: 2.0 },
+        'B':     { label: 'Boron (mg/kg)',      valKey: 'B',    stKey: '',     lowMax: 0.15, highMin: 0.25 }
+    };
+
+    let activeRecords = EMBEDDED_DATA;
+    let chartSupplierInst = null;
+    let chartRegionInst = null;
+    let chartStatusInst = null;
+
+    const paramSelect = document.getElementById('paramSelect');
+    const supplierFilter = document.getElementById('supplierFilter');
+    const regionFilter = document.getElementById('regionFilter');
+    const fileInput = document.getElementById('excelFile');
+
+    function switchTab(tab) {
+        const mapView = document.getElementById('mapView');
+        const dashView = document.getElementById('dashboardView');
+        const btnMap = document.getElementById('btnTabMap');
+        const btnDash = document.getElementById('btnTabDash');
+
+        if (tab === 'map') {
+            mapView.classList.add('active');
+            dashView.classList.remove('active');
+            btnMap.classList.add('active');
+            btnDash.classList.remove('active');
+            setTimeout(() => map.invalidateSize(), 100);
+        } else {
+            dashView.classList.add('active');
+            mapView.classList.remove('active');
+            btnDash.classList.add('active');
+            btnMap.classList.remove('active');
+            updateAll();
+        }
+    }
+
+    function resetFilters() {
+        supplierFilter.value = 'ALL';
+        regionFilter.value = 'ALL';
+        updateAll();
+    }
+
+    function filterBySupplier(sup) {
+        supplierFilter.value = (supplierFilter.value === sup) ? 'ALL' : sup;
+        updateAll();
+    }
+
+    function filterByRegion(reg) {
+        regionFilter.value = (regionFilter.value === reg) ? 'ALL' : reg;
+        updateAll();
+    }
+
+    function parseNum(raw) {
+        if (raw === null || raw === undefined || raw === '') return NaN;
+        if (typeof raw === 'number') return raw;
+        const m = String(raw).trim().replace(',', '.').match(/^-?\d+(\.\d+)?/);
+        return m ? parseFloat(m[0]) : NaN;
+    }
+
+    function parseHa(raw) {
+        if (raw === null || raw === undefined || raw === '') return 0;
+        const n = parseNum(raw);
+        if (isNaN(n)) return 0;
+        return n > 100 ? 1.0 : n;
+    }
+
+    function resolveStatus(rec, paramKey) {
+        const cfg = PARAM_CONFIG[paramKey];
+        const rawVal = rec[cfg.valKey];
+        const rawSt = cfg.stKey ? rec[cfg.stKey] : '';
+        const numVal = parseNum(rawVal);
+        const valDisplay = !isNaN(numVal) ? numVal : (rawVal !== '' && rawVal !== null ? rawVal : '-');
+
+        if (rawSt && String(rawSt).trim() !== '' && String(rawSt).trim().toLowerCase() !== 'n/a') {
+            const s = String(rawSt).trim().toLowerCase();
+            if (s.includes('rendah')) return { color: '#dc2626', label: 'Rendah', pillClass: 'bg-rendah', valDisplay, numVal };
+            if (s.includes('cukup'))  return { color: '#16a34a', label: 'Cukup',  pillClass: 'bg-cukup',  valDisplay, numVal };
+            if (s.includes('tinggi')) return { color: '#2563eb', label: 'Tinggi', pillClass: 'bg-tinggi', valDisplay, numVal };
+        }
+
+        if (!isNaN(numVal)) {
+            if (numVal < cfg.lowMax)  return { color: '#dc2626', label: 'Rendah', pillClass: 'bg-rendah', valDisplay: numVal, numVal };
+            if (numVal > cfg.highMin) return { color: '#2563eb', label: 'Tinggi', pillClass: 'bg-tinggi', valDisplay: numVal, numVal };
+            return { color: '#16a34a', label: 'Cukup', pillClass: 'bg-cukup', valDisplay: numVal, numVal };
+        }
+
+        return { color: '#64748b', label: 'N/A', pillClass: 'bg-unknown', valDisplay: '-', numVal: NaN };
+    }
+
+    function initFilters(records) {
+        const suppliers = new Set();
+        const regions = new Set();
+        records.forEach(r => {
+            if (r.sup && r.sup !== '-') suppliers.add(r.sup);
+            if (r.reg && r.reg !== '-') regions.add(r.reg);
+        });
+
+        supplierFilter.innerHTML = '<option value="ALL">All Suppliers</option>';
+        Array.from(suppliers).sort().forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s; opt.textContent = s;
+            supplierFilter.appendChild(opt);
+        });
+
+        regionFilter.innerHTML = '<option value="ALL">All Regions</option>';
+        Array.from(regions).sort().forEach(reg => {
+            const opt = document.createElement('option');
+            opt.value = reg; opt.textContent = reg;
+            regionFilter.appendChild(opt);
+        });
+    }
+
+    function updateAll() {
+        const selectedParam = paramSelect.value;
+        const selectedSup = supplierFilter.value;
+        const selectedReg = regionFilter.value;
+
+        // Toggle Reset button visibility
+        document.getElementById('btnResetFilters').style.display =
+            (selectedSup !== 'ALL' || selectedReg !== 'ALL') ? 'inline-block' : 'none';
+
+        // Filter records
+        const filtered = activeRecords.filter(rec => {
+            if (selectedSup !== 'ALL' && rec.sup !== selectedSup) return false;
+            if (selectedReg !== 'ALL' && rec.reg !== selectedReg) return false;
+            return true;
+        });
+
+        // 1. Update Map Markers
+        markersLayer.clearLayers();
+        let plotted = 0, countRendah = 0, countCukup = 0, countTinggi = 0, countNA = 0;
+        let paramSum = 0, paramCount = 0;
+        const bounds = [];
+        const popupParams = ['pH', 'N', 'P', 'K', 'C_Org', 'OM', 'KTK', 'Ca', 'Mg', 'B'];
+
+        filtered.forEach(rec => {
+            const activeRes = resolveStatus(rec, selectedParam);
+            if (activeRes.label === 'Rendah') countRendah++;
+            else if (activeRes.label === 'Cukup') countCukup++;
+            else if (activeRes.label === 'Tinggi') countTinggi++;
+            else countNA++;
+
+            if (!isNaN(activeRes.numVal)) {
+                paramSum += activeRes.numVal;
+                paramCount++;
+            }
+
+            if (rec.lat !== null && rec.lon !== null && !isNaN(rec.lat) && !isNaN(rec.lon)) {
+                const nutrientRows = popupParams.map(pKey => {
+                    const res = resolveStatus(rec, pKey);
+                    return `<tr>
+                        <td><strong>${PARAM_CONFIG[pKey].label}</strong></td>
+                        <td>${res.valDisplay}</td>
+                        <td><span class="status-pill ${res.pillClass}">${res.label}</span></td>
+                    </tr>`;
+                }).join('');
+
+                const popupHtml = `
+                    <div style="min-width: 255px; max-height: 330px; overflow-y: auto;">
+                        <div style="font-size:0.95rem; font-weight:700; color:#006241;">${rec.farmer}</div>
+                        <div style="font-size:0.78rem; color:#475569; margin-bottom:6px;">
+                            <strong>Supplier:</strong> ${rec.sup}<br>
+                            <strong>District:</strong> ${rec.reg}<br>
+                            <strong>CP ID:</strong> ${rec.cpid} | <strong>Date:</strong> ${rec.date}<br>
+                            <strong>Texture:</strong> ${rec.tex} | <strong>Coords:</strong> ${rec.lat.toFixed(5)}, ${rec.lon.toFixed(5)}
+                        </div>
+                        <table class="popup-table">
+                            <thead><tr><th>Parameter</th><th>Value</th><th>Status</th></tr></thead>
+                            <tbody>${nutrientRows}</tbody>
+                        </table>
+                    </div>
+                `;
+
+                const marker = L.circleMarker([rec.lat, rec.lon], {
+                    radius: 7,
+                    fillColor: activeRes.color,
+                    color: '#ffffff',
+                    weight: 1.5,
+                    opacity: 1,
+                    fillOpacity: 0.9
+                });
+
+                marker.bindTooltip(`<strong>${rec.farmer}</strong> (${rec.sup})<br>${PARAM_CONFIG[selectedParam].label}: <strong>${activeRes.valDisplay}</strong> (${activeRes.label})`);
+                marker.bindPopup(popupHtml);
+                marker.addTo(markersLayer);
+
+                bounds.push([rec.lat, rec.lon]);
+                plotted++;
+            }
+        });
+
+        document.getElementById('filteredTotalCount').textContent = filtered.length;
+        document.getElementById('plottedCount').textContent = plotted;
+        document.getElementById('countRendah').textContent = countRendah;
+        document.getElementById('countCukup').textContent = countCukup;
+        document.getElementById('countTinggi').textContent = countTinggi;
+        document.getElementById('countNA').textContent = countNA;
+
+        if (bounds.length > 0 && document.getElementById('mapView').classList.contains('active')) {
+            map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+        }
+
+        // 2. Update Dashboard KPIs
+        const totalSamples = filtered.length;
+        const totalHa = filtered.reduce((acc, r) => acc + (parseFloat(r.ha) || 0), 0);
+        const uniqueSups = new Set(filtered.map(r => r.sup).filter(s => s && s !== '-'));
+        const uniqueRegs = new Set(filtered.map(r => r.reg).filter(s => s && s !== '-'));
+
+        document.getElementById('kpiSamples').textContent = totalSamples.toLocaleString();
+        document.getElementById('kpiSamplesSub').textContent = `${((totalSamples / activeRecords.length) * 100).toFixed(1)}% of total dataset (${activeRecords.length})`;
+        document.getElementById('kpiLand').textContent = totalHa.toFixed(1);
+        document.getElementById('kpiSuppliers').textContent = uniqueSups.size;
+        document.getElementById('kpiDistricts').textContent = uniqueRegs.size;
+
+        const avgVal = paramCount > 0 ? (paramSum / paramCount).toFixed(2) : '-';
+        const optimalPct = totalSamples > 0 ? ((countCukup / totalSamples) * 100).toFixed(1) : '0.0';
+        document.getElementById('kpiParamTitle').textContent = `Avg ${PARAM_CONFIG[selectedParam].label}`;
+        document.getElementById('kpiParamAvg').textContent = avgVal;
+        document.getElementById('kpiParamOptimal').textContent = `${optimalPct}% Cukup • ${((countRendah / (totalSamples || 1)) * 100).toFixed(1)}% Rendah`;
+
+        // 3. Aggregate Grouping Tables
+        const supGroups = {};
+        const regGroups = {};
+        const monthGroups = {};
+
+        filtered.forEach(r => {
+            const s = r.sup || 'Unknown';
+            if (!supGroups[s]) supGroups[s] = { count: 0, ha: 0 };
+            supGroups[s].count++;
+            supGroups[s].ha += (parseFloat(r.ha) || 0);
+
+            const reg = r.reg || 'Unknown';
+            if (!regGroups[reg]) regGroups[reg] = { count: 0, ha: 0 };
+            regGroups[reg].count++;
+            regGroups[reg].ha += (parseFloat(r.ha) || 0);
+
+            const m = r.month || 'Unknown';
+            if (!monthGroups[m]) monthGroups[m] = { count: 0, ha: 0 };
+            monthGroups[m].count++;
+            monthGroups[m].ha += (parseFloat(r.ha) || 0);
+        });
+
+        const sortedSups = Object.entries(supGroups).sort((a, b) => b[1].count - a[1].count);
+        const sortedRegs = Object.entries(regGroups).sort((a, b) => b[1].count - a[1].count);
+        const sortedMonths = Object.entries(monthGroups).sort((a, b) => {
+            const ia = MONTH_ORDER.indexOf(a[0]);
+            const ib = MONTH_ORDER.indexOf(b[0]);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+
+        // Render Supplier Table
+        const supTbody = document.querySelector('#tableSupplier tbody');
+        supTbody.innerHTML = sortedSups.map(([name, d]) => `
+            <tr onclick="filterBySupplier('${name.replace(/'/g, "\\'")}')" title="Click to filter by ${name}">
+                <td><strong>${name}</strong></td>
+                <td class="num">${d.count}</td>
+                <td class="num">${d.ha.toFixed(2)}</td>
+                <td class="num">${((d.count / (totalSamples || 1)) * 100).toFixed(1)}%</td>
+            </tr>
+        `).join('') + `
+            <tr class="total-row">
+                <td>Total</td>
+                <td class="num">${totalSamples}</td>
+                <td class="num">${totalHa.toFixed(2)}</td>
+                <td class="num">100.0%</td>
+            </tr>
+        `;
+
+        // Render Region Table
+        const regTbody = document.querySelector('#tableRegion tbody');
+        regTbody.innerHTML = sortedRegs.map(([name, d]) => {
+            const prov = PROVINCE_MAP[name] || 'Other';
+            const badgeClass = prov === 'Aceh' ? 'prov-aceh' : (prov === 'North Sumatra' ? 'prov-sumut' : 'prov-other');
+            return `<tr onclick="filterByRegion('${name.replace(/'/g, "\\'")}')" title="Click to filter by ${name}">
+                <td><strong>${name}</strong></td>
+                <td><span class="badge-prov ${badgeClass}">${prov}</span></td>
+                <td class="num">${d.count}</td>
+                <td class="num">${d.ha.toFixed(2)}</td>
+                <td class="num">${((d.count / (totalSamples || 1)) * 100).toFixed(1)}%</td>
+            </tr>`;
+        }).join('') + `
+            <tr class="total-row">
+                <td>Total</td>
+                <td>All Provinces</td>
+                <td class="num">${totalSamples}</td>
+                <td class="num">${totalHa.toFixed(2)}</td>
+                <td class="num">100.0%</td>
+            </tr>
+        `;
+
+        // Render Month Table
+        const monthTbody = document.querySelector('#tableMonth tbody');
+        monthTbody.innerHTML = sortedMonths.map(([name, d]) => `
+            <tr>
+                <td><strong>${name}</strong></td>
+                <td class="num">${d.count}</td>
+                <td class="num">${d.ha.toFixed(2)}</td>
+                <td class="num">${((d.count / (totalSamples || 1)) * 100).toFixed(1)}%</td>
+            </tr>
+        `).join('') + `
+            <tr class="total-row">
+                <td>Total</td>
+                <td class="num">${totalSamples}</td>
+                <td class="num">${totalHa.toFixed(2)}</td>
+                <td class="num">100.0%</td>
+            </tr>
+        `;
+
+        // 4. Render Interactive Pie Charts
+        renderPieCharts(sortedSups, sortedRegs, selectedParam, countRendah, countCukup, countTinggi, countNA);
+    }
+
+    function renderPieCharts(sortedSups, sortedRegs, selectedParam, cRendah, cCukup, cTinggi, cNA) {
+        const commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: { boxWidth: 12, font: { size: 11 } }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) {
+                            const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                            const val = ctx.parsed;
+                            const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
+                            return ` ${ctx.label}: ${val} (${pct}%)`;
+                        }
+                    }
+                }
+            }
+        };
+
+        // Chart 1: Supplier Pie Chart
+        if (chartSupplierInst) chartSupplierInst.destroy();
+        chartSupplierInst = new Chart(document.getElementById('chartSupplier'), {
+            type: 'pie',
+            data: {
+                labels: sortedSups.map(x => x[0]),
+                datasets: [{
+                    data: sortedSups.map(x => x[1].count),
+                    backgroundColor: PIE_COLORS,
+                    borderWidth: 1.5,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                ...commonOptions,
+                onClick: (e, elements) => {
+                    if (elements.length > 0) {
+                        const idx = elements[0].index;
+                        const clickedSup = sortedSups[idx][0];
+                        filterBySupplier(clickedSup);
+                    }
+                }
+            }
+        });
+
+        // Chart 2: Region Pie Chart (Top 7 + Other if many)
+        let regChartEntries = sortedRegs;
+        if (sortedRegs.length > 8) {
+            const top7 = sortedRegs.slice(0, 7);
+            const restCount = sortedRegs.slice(7).reduce((acc, x) => acc + x[1].count, 0);
+            regChartEntries = [...top7, ['Other Districts', { count: restCount }]];
+        }
+
+        if (chartRegionInst) chartRegionInst.destroy();
+        chartRegionInst = new Chart(document.getElementById('chartRegion'), {
+            type: 'pie',
+            data: {
+                labels: regChartEntries.map(x => x[0]),
+                datasets: [{
+                    data: regChartEntries.map(x => x[1].count),
+                    backgroundColor: PIE_COLORS,
+                    borderWidth: 1.5,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                ...commonOptions,
+                onClick: (e, elements) => {
+                    if (elements.length > 0) {
+                        const idx = elements[0].index;
+                        const clickedReg = regChartEntries[idx][0];
+                        if (clickedReg !== 'Other Districts') filterByRegion(clickedReg);
+                    }
+                }
+            }
+        });
+
+        // Chart 3: Soil Fertility Status Pie Chart
+        document.getElementById('chartStatusTitle').textContent = `Fertility Status (${PARAM_CONFIG[selectedParam].label})`;
+        if (chartStatusInst) chartStatusInst.destroy();
+        chartStatusInst = new Chart(document.getElementById('chartStatus'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Rendah (Low)', 'Cukup (Optimal)', 'Tinggi (High)', 'N/A'],
+                datasets: [{
+                    data: [cRendah, cCukup, cTinggi, cNA],
+                    backgroundColor: ['#dc2626', '#16a34a', '#2563eb', '#64748b'],
+                    borderWidth: 1.5,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: commonOptions
+        });
+    }
+
+    // Optional: Upload newer Excel/ODS file
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+            const sheetName = wb.SheetNames.find(n => n.toLowerCase() === 'all data from sheet' || n.toLowerCase() === 'all_data_from_sheet')
+                || wb.SheetNames.find(n => !n.toLowerCase().includes('dashboard'));
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+
+            activeRecords = rows.map(r => ({
+                sup: String(r['Supplier'] || 'Unknown').trim(),
+                farmer: String(r['Farmer Name'] || r['Pemilik'] || 'N/A').trim(),
+                cpid: String(r['CP ID'] || r['CP_ID'] || '-').trim(),
+                reg: String(r['Region'] || r['Lokasi_Daerah'] || 'Unknown').trim(),
+                date: String(r['Date'] || r['Tanggal'] || '-').trim(),
+                month: String(r['Month'] || 'Unknown').trim(),
+                ha: parseHa(r['Land Size']),
+                lat: r['Latitude'] !== '' ? parseNum(r['Latitude']) : null,
+                lon: r['Longitude'] !== '' ? parseNum(r['Longitude']) : null,
+                tex: String(r['Soil Texture'] || r['Tekstur'] || '-').trim(),
+                pH: r['pH'], pH_s: r['pH_Status'] || '',
+                N: r['N_Total'] ?? r['N_tot'], N_s: r['N_Status'] || '',
+                P: r['P'] ?? r['P_avail'], P_s: r['P_Status'] || '',
+                K: r['K_exch'] ?? r['K'], K_s: r['K_Status'] || '',
+                C: r['C_Org'] ?? r['C_org'], C_s: r['C_Org_Status'] || '',
+                OM: r['OM'] ?? r['Bahan_org'], OM_s: r['OM_Status'] || '',
+                ECEC: r['ECEC'] ?? r['KTK'],
+                Ca: r['Ca'], Mg: r['Mg'], B: r['B'] ?? r['Boron']
+            }));
+
+            const geoCount = activeRecords.filter(r => r.lat !== null && !isNaN(r.lat)).length;
+            document.getElementById('dataSourceSubtitle').textContent = `Loaded File: ${file.name} (${activeRecords.length} Samples • ${geoCount} Georeferenced)`;
+            initFilters(activeRecords);
+            updateAll();
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    paramSelect.addEventListener('change', updateAll);
+    supplierFilter.addEventListener('change', updateAll);
+    regionFilter.addEventListener('change', updateAll);
+
+    // Initial render
+    initFilters(activeRecords);
+    updateAll();
+</script>
+</body>
+</html>
